@@ -60,6 +60,8 @@ Details are in [FEATURES.md](../FEATURES.md#3-computer-control-computer-tool---t
 - The first action of each turn asks for your approval; at most `computer.max_actions` actions per turn; some key combos are blocked; typing into password prompts is refused.
 - Emergency brake: `touch ~/.daemon-stop` on the laptop. Delete the file to allow input again.
 
+To let Daemon work while you talk, see [Control mode](control-mode.md).
+
 ## Running the agent by hand
 ```bash
 agent-venv/bin/python daemon-agent.py --server https://NAME.tailnet.ts.net --token TOKEN

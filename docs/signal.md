@@ -49,8 +49,11 @@ Plain messages go to the active chat, the same one the dashboard shows. Photos, 
 /find <words>        search the inbox
 /screen              picture of the laptop screen (asks for your OK first)
 /job <what to do>    long background task; result comes back here (/jobs, /job <id>, /cancel <id>)
+/stop                stop the reply that is being worked on
+/cost                what the model cost, and what is left
 /status              health of the server, laptop agent, backup, Tailscale
 /memory, /forget <id>  what Daemon remembers; remove one
+done / 30 min          while a reminder waits for you: it is done / later
 /help
 ```
 "yes" / "no" answers a tool that waits for your approval.

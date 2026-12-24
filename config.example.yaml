@@ -48,6 +48,14 @@ stt:
 tts:
   voice: af_sarah
   lang: en-us
+mcp:                     # tools of other services and programs, see docs/mcp.md
+  enabled: true
+  servers: {}
+triggers:                # "when this happens, do that", see docs/triggers.md
+  enabled: true
+  max_per_hour: 30
+  public_hooks: false
+  github_token: ${DAEMON_TRIGGERS_GITHUB_TOKEN:-}
 notify:
   base_url: ''
   timezone: ''
@@ -58,11 +66,14 @@ notify:
   twilio_language: en-US
   twilio_voice: alice
   twilio_reminders: false
+  twilio_fallback: true
   twilio_max_per_hour: 6
   twilio_ring_seconds: 30
 memory:
   enabled: true
   auto_save: true
+  learn: true
+  tidy: true
 app_aliases: {}
 spotify:
   client_id: ${DAEMON_SPOTIFY_CLIENT_ID:-}
@@ -144,6 +155,12 @@ care:
   memory_review_day: 6
   memory_review_time: '10:00'
   briefing_extras: true
+  nag_minutes: 10
+  nag_times: 6
+  nag_call: 3
+  evening: false
+  evening_time: '21:30'
+  evening_call: false
   briefing_city: ''
 search:
   provider: auto
@@ -151,6 +168,9 @@ search:
   searxng_url: ''
   results: 5
   region: ''
+  embedding_model: auto
+  embedding_base_url: ''
+  embedding_api_key: ''
 jobs:
   enabled: true
   max_running: 2
@@ -179,6 +199,13 @@ computer:
   - ctrl+alt+backspace
   - super+l
   coords: auto
+  live_model: ''
+  live_coords: auto
+  live_shift: 0,0
+  live_px: 1280
+  live_idle_minutes: 3
+  live_early: true
+  live_max_actions: 60
 security:
   confirm: true
   confirm_tools:
@@ -205,6 +232,14 @@ llm:
   api_key: ${DAEMON_LLM_API_KEY:-}
   model: claude-sonnet-5-5
   timeout: 60
+  retries: 2
+  fallback_models: ''
+  voice_model: ''
+  jobs_model: ''
+  tasks_model: ''
+  summary_model: ''
+  vision_model: ''
+  management_key: ${DAEMON_LLM_MANAGEMENT_KEY:-}
 tool_profiles:
   'Off': []
   Read only:

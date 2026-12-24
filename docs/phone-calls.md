@@ -37,6 +37,15 @@ Pickup flow: Twilio streams your voice to a small web app of Daemon (its own por
    and restart Daemon. `python-multipart` must be installed (it is in `requirements.txt`).
 3. To **call Daemon yourself**: in the Twilio console open the number > Voice Configuration > **A call comes in** > Webhook, HTTP POST: `https://NAME.tailnet.ts.net:8443/phone/incoming`. Calls started by Daemon need no webhook.
 
+With an ElevenLabs v3 or v4 voice (`eleven_v4_turbo`), the reply is **streamed**: the sound starts while the sentence is still being made, and all
+sentences of a reply go through one connection, so the tone carries over. At most about 6 seconds are made in advance, so an answer you cut off costs little more than what you heard.
+If it fails before a sentence has made a sound, that sentence is spoken the usual way, and streaming rests for 10 minutes. `elevenlabs.stream: false`
+turns it off. The log shows `[voice-stream] 3 sentences, connected in 0.21 s, first sound 0.35 s after its text`.
+
+When Daemon rings you for a **reminder**, an **event** or the **morning plan**, the model writes what it says from the facts (what, when, your notes,
+the rest of the day), and you can answer right away ("done", "move it to six"). It starts 2.5 seconds after you pick up (`phone.answer_wait_ms`), or right after your "hello". The Signal message stays exact. If the model needs longer than 12 seconds
+or leaves the point out, the plain sentence is said instead (`spoken.py`).
+
 Safety built in: the webhook needs a valid Twilio signature and must come from `twilio_to` (your number); the audio socket needs a one-time token; one call at a time; every call has a time limit (`phone.max_minutes`) and hangs up after silence (`phone.silence_seconds`). Never expose the dashboard port (8000) to the internet.
 
 If it hears too little or too much, tune `phone.speech_level`, `noise_mult`, `min_speech_ms` and `barge_ms` (comments in `config.example.yaml`; the dashboard has sliders under Connections).

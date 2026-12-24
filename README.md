@@ -5,7 +5,7 @@
 
 **A self-hosted voice and chat assistant that can actually do things.** Talk or type to it from a browser, your phone or Signal;
 it answers with a cloud language model of your choice and uses tools on your behalf: run commands, read and write files, search the web,
-manage a calendar and reminders, play Spotify, call you on the phone, and (opt-in) use your desktop with mouse and keyboard.
+manage a calendar and reminders, play Spotify, call you on the phone, use [MCP servers](docs/mcp.md), and (opt-in) use your desktop with mouse and keyboard.
 
 **Website:** https://circuitphantom.github.io/Daemon/
 
@@ -19,9 +19,14 @@ manage a calendar and reminders, play Spotify, call you on the phone, and (opt-i
 - **Tool calling**: shell, files, web search, calendar, reminders, inbox, background jobs, Spotify, media keys, clipboard, apps, screenshots, [computer control](FEATURES.md#3-computer-control-computer-tool---two-switches-both-off-by-default)
 - **Safe by default**: tool profiles (Off / Read only / Assistant / Desktop / Full), approval for risky actions, PIN for the dashboard, secrets kept in `.env`
 - **Laptop agent** (`daemon-agent.py`): Daemon runs on an always-on machine at home, the laptop lends it a microphone, speakers and hands
-- **Automation**: cron-style scheduled tasks, routines, daily briefing, phone calls through Twilio
+- **Live calls**: realtime speech-to-text, it hears when you are done, can be interrupted, shows cards while you talk, looks through your camera ([more](docs/live-voice.md))
+- **Control mode**: it works on your laptop while you are still talking ([more](docs/control-mode.md))
+- **Automation**: cron-style scheduled tasks, [event triggers](docs/triggers.md), background jobs, morning plan, evening summary, reminders that wait for your "done", phone calls through Twilio
+- **Grows with you**: [MCP servers](docs/mcp.md), [small tools it writes itself](docs/own-tools.md) (you approve each one), its own [workspace container](docs/workspace.md) with a browser
+- **Undo** for what it changed in your calendar, reminders, notes, memory and files
+- **Start screen**: your day on one line (your plans above, Daemon's own work below), what comes next, recent chats and how the server is doing
 - **Voice**: wake word ("hey daemon"), local Whisper or cloud speech-to-text, Kokoro / Edge / ElevenLabs voices
-- **Memory** notes, photo and PDF uploads, any OpenAI-compatible provider (Anthropic, OpenAI, Groq, NVIDIA, OpenRouter, Fireworks...)
+- **Memory** in [pages](docs/memory.md) about you, your projects and people; photo and PDF uploads, any OpenAI-compatible provider (Anthropic, OpenAI, Groq, NVIDIA, OpenRouter, Fireworks...)
 
 ## How it fits together
 ```
@@ -54,12 +59,19 @@ Open <http://127.0.0.1:8000>. The full walk-through is in [docs/getting-started.
 | [Getting started](docs/getting-started.md) | Requirements, install, first chat, where files live, updating |
 | [LLM providers](docs/llm-providers.md) | Base URLs, picking a model, privacy |
 | [Voice and wake word](docs/voice.md) | Speech-to-text, text-to-speech engines, "hey daemon" |
+| [Live calls](docs/live-voice.md) | Live listening, camera, only my voice, cards, jobs during a call |
 | [Remote access and phone app](docs/remote-access.md) | Tailscale, HTTPS, installing the PWA |
 | [Laptop agent](docs/laptop-agent.md) | Server + laptop layout, desktop tools, computer control |
+| [Control mode](docs/control-mode.md) | Daemon works on your laptop while you talk |
 | [Signal](docs/signal.md) | Registering the bot number, commands |
 | [Phone calls](docs/phone-calls.md) | Twilio: Daemon calls you, you call Daemon |
 | [Spotify](docs/spotify.md) | App keys, one-time login, devices |
 | [Scheduled tasks](docs/tasks.md) | Cron tasks, background jobs, reminders |
+| [Memory](docs/memory.md) | Pages, learning from chats, correcting it |
+| [Event triggers](docs/triggers.md) | Do something when a page, a price, a repository... changes, webhooks |
+| [MCP servers](docs/mcp.md) | Tools of other services and programs |
+| [Own tools, undo, promises](docs/own-tools.md) | Tools Daemon writes itself, taking things back, asking about your plans |
+| [Workspace](docs/workspace.md) | Daemon's own container with a browser |
 | [Troubleshooting](docs/troubleshooting.md) | Common errors |
 | [FEATURES.md](FEATURES.md) | All tools, web search, jobs, computer control, `.env` |
 | [MIGRATION.md](MIGRATION.md) | Moving Daemon to a home server |
@@ -90,12 +102,12 @@ tests/run.sh tjobs tllm   # some of them
 The tests use stubs for the speech and LLM libraries, so no models, network or API keys are needed. They do need `node` and `ffmpeg` on the PATH.
 
 ## Third-party software and services
-Nothing third-party is bundled in this repository. Dependencies are installed by `pip` / `setup.sh` under their own licenses:
+The only third-party files in this repository are the dashboard's fonts, Familjen Grotesk and Atkinson Hyperlegible Next (`static/fonts/`, SIL OFL 1.1). Dependencies are installed by `pip` / `setup.sh` under their own licenses:
 FastAPI, Uvicorn, Pydantic, PyYAML, Requests, NumPy, Pillow, pypdf (permissive licenses), faster-whisper and the Whisper models (MIT),
 pykokoro and the Kokoro voice model (Apache 2.0). The dashboard libraries three.js (MIT), marked (MIT) and highlight.js (BSD-3-Clause)
-are downloaded from jsDelivr by `setup.sh`. The dashboard uses your system fonts and loads nothing from third-party servers at runtime.
+are downloaded from jsDelivr by `setup.sh`. The dashboard loads nothing from third-party servers at runtime.
 
-Optional online services follow their own terms, which you accept by enabling them: your LLM provider, ElevenLabs, Groq, Twilio, Spotify
+Optional online services follow their own terms, which you accept by enabling them: your LLM provider, OpenRouter, ElevenLabs, Groq, Twilio, MCP servers you add, Spotify
 (Web API), Brave Search. Two features rely on unofficial access and may break or be restricted by the provider at any time:
 the free Edge voice (`edge-tts`, Microsoft's online voices) and the DuckDuckGo fallback of `web_search`. Use a Brave key or your own SearXNG
 for search if you want a supported path. The favicon is the "alien monster" emoji from Noto Emoji (Google; Apache 2.0 / SIL OFL 1.1). Spotify and other names are trademarks of their owners; this project is not affiliated with them.

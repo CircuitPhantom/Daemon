@@ -17,10 +17,15 @@ Create them in the dashboard (Tasks drawer) or edit `tasks.yaml` by hand (the se
 - If the answer ends with `[CALL]`, Daemon also rings you ([phone calls](phone-calls.md)). `[QUIET]` means "nothing to report, stay silent".
 - Tasks never get tools that need your approval (`execute_command`, `write_file`, `computer`...) and never use the chat memory.
 
+- Limits: `limits.task_rounds` (6), `limits.task_timeout` (300 s, three times that with `ws_run` or `browser`). A task missed while the server was off runs at start if it is at most `limits.task_catchup_hours` (6) late.
+
 ## Background jobs
 `/job compare the three best USB-C hubs under 30 USD` on Signal (or "research this and tell me later" in chat) starts a longer task in the background. Details in [FEATURES.md](../FEATURES.md#2-background-jobs).
 
 ## Reminders and the morning plan
-- "Remind me at 18:00 to call mom" > `remind_me`; you get a Signal message at that time.
+- "Remind me at 18:00 to call mom" > `remind_me`; you get a Signal message at that time. "Every Tuesday at 18:00" repeats it.
+- **Until done**: "keep reminding me to take the pills until I do it". It comes again every 10 minutes, at most 6 times, and the third time the phone rings if [calls](phone-calls.md) are set up. Answer `done`, or `30 min` for later, say it in a chat, or press Done in the Tasks drawer. Times: `care.nag_minutes`, `nag_times`, `nag_call`.
+- **Evening summary** (off by default, `care.evening`, Settings > Automation): on Signal, and as a call if you like, what was today, what is still open and what tomorrow brings.
+- When Signal does not work, a reminder is tried again for a day, and after 2 minutes your phone rings if [calls](phone-calls.md) are set up (`notify.twilio_fallback: false` turns that off).
 - **Calendar** events (dashboard or by asking) can send a daily plan at `calendar.briefing_time`, optionally with a phone call that reads it aloud.
 - **Care** (`care:` in `config.yaml`, Settings > Automation): Signal alerts when the disk is nearly full, the backup is old, Tailscale or the laptop agent is down, plus a weekly check for duplicate or very old memories.

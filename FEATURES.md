@@ -14,6 +14,11 @@ Desktop, Full (every tool) or your own (`tool_profiles` in `config.yaml`). Tools
 | Calendar | `calendar_list`, `calendar_add`, `calendar_update`, `calendar_delete` |
 | Inbox (notes, links, files archive) | `inbox_add`, `inbox_search`, `inbox_recent`, `inbox_delete` |
 | Background work | `start_job` |
+| Events | `add_trigger`, `list_triggers`, `remove_trigger` ([docs](docs/triggers.md)) |
+| Workspace | `ws_run`, `browser` ([docs](docs/workspace.md)) |
+| Memory | `remember`, `open_memory`, `forget`, `search_past` ([docs](docs/memory.md)) |
+| In a call | `show_card`: timers, lists, tables, charts on the screen ([docs](docs/live-voice.md)) |
+| Its own and other tools | `make_tool`: tools it writes itself ([docs](docs/own-tools.md)), tools of [MCP servers](docs/mcp.md), `undo` |
 | Desktop (runs on the laptop agent when connected) | `media_control`, `volume`, `clipboard_read`, `clipboard_write`, `open_url`, `open_app` |
 | Spotify | `spotify_play`, `spotify_devices`, `spotify_transfer` |
 | Screen | `screenshot`*, `computer` (look, click, type, keys; see section 3) |
@@ -60,7 +65,9 @@ jobs:
 2. Laptop: start the agent with `--allow screen_input` (add it to the service's ExecStart).
 
 Install the helpers on the laptop (Arch): `sudo pacman -S ydotool wtype xdotool` (Wayland: `systemctl --user enable --now ydotool`,
-and your user must be allowed to use `/dev/uinput`, see the ydotool wiki). Copy `screeninput.py` next to `tools.py` (deploy.sh does it).
+and your user must be allowed to use `/dev/uinput`, see the ydotool wiki). Copy `screeninput.py` and `hands.py` next to `tools.py` (deploy.sh does it).
+
+For working on the laptop while you talk, see [Control mode](docs/control-mode.md).
 
 **Check it first:** `python daemon-agent.py --test-input` shows what was found, takes a screenshot and moves the pointer to the middle of
 the screen; it compares the real pointer position with the expected one (Hyprland and X11). If it says OFF BY n px, send me the output.
