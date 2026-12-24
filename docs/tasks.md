@@ -27,6 +27,9 @@ program (`about_yourself`, always there) instead of guessing.
 With `scheduled_task` on (Settings > Tools) it also makes and changes tasks: "every weekday at 7 look up the weather", "move the news to 9:30",
 "run it now", "switch it off". "Undo" takes that back. A task it makes gets only reading tools (web search, pages, calendar...); add others in Tasks.
 
+It also knows what is built in and runs without a task (morning plan, evening summary, health check with disk and backup, weekly memory check), so it
+does not offer those as new ideas. "Switch the evening summary on, at 21:00" works too, with the same tool.
+
 ## Background jobs
 `/job compare the three best USB-C hubs under 30 USD` on Signal (or "research this and tell me later" in chat) starts a longer task in the background. Details in [FEATURES.md](../FEATURES.md#2-background-jobs).
 

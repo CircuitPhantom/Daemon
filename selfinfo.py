@@ -98,6 +98,65 @@ def _part(fn, default=""):
         return default
 
 
+# ───────────────────────── what it does without a task ─────────────────────────
+def routines():
+    """[(name, is it on, when, what it does, (section, switch, time setting) or None)]: built in, so they are not in the list of tasks."""
+    import model_config as m
+    import monitor
+    c, cal, days = m.care, m.calendar_cfg, DAYS[1:]
+    extras = ", weather" * bool(c["briefing_city"]) + ", today's reminders, what they saved since yesterday" if c["briefing_extras"] else ""
+    backup = monitor.backup_dir().exists()
+    return [
+        ("Morning plan", cal["briefing"], f"every day at {cal['briefing_time']}", f"today's calendar{extras} (no news)" + (", also as a call" if cal["briefing_call"] else ""), ("calendar", "briefing", "briefing_time")),
+        ("Evening summary", c["evening"], f"every day at {c['evening_time']}", "what was today, what is still open, tomorrow's calendar and reminders" + (", also as a call" if c["evening_call"] else ""), ("care", "evening", "evening_time")),
+        ("Health check", c["watchdog"], f"every {c['watch_minutes']} minutes", f"warns only when something is wrong: disk nearly full (under {c['disk_free_percent']}% free), "
+         + (f"no backup for {c['backup_max_hours']} hours, " if backup else "") + "Signal, Tailscale or the laptop agent down, credit or daily cost" + ("" if backup else " (there are no daily backups yet: ./backup.sh --install-timer on the server)"), ("care", "watchdog", "")),
+        ("Memory check", c["memory_review"], f"every {days[c['memory_review_day']]} at {c['memory_review_time']}", "doubled or very old memories", ("care", "memory_review", "memory_review_time")),
+        ("Asking about their plans", c["promises"], f"every day at {c['promise_time']}", "they said they would do something: you ask whether they did", ("care", "promises", "promise_time")),
+        ("Speaking up by yourself", c["ideas"] != "off", "when it fits", "you notice what does not fit in their plans" + (" (for now only listed in Tasks)" if c["ideas"] == "watch" else ""), None),
+        ("Learning from chats", m.memory["enabled"] and m.memory["learn"], "after each chat", "you keep what matters", None),
+    ]
+
+
+def _routine_line(r):
+    return f"{r[0]} ({r[2] if r[1] else 'switched off'}): {r[3]}"
+
+
+def _find_routine(name):
+    """The built-in routine this name means, also in other words ("evening wrap-up", "sabah özeti", "daily backup check")."""
+    q = str(name or "").lower().replace("i̇", "i")
+    for r in routines():
+        if q.strip() == r[0].lower():
+            return r
+    for pattern, wanted in ((r"(?:morning|daily|sabah|g[üu]nl[üu]k).*(?:plan|brief|summar|agenda|[öo]zet|b[üu]lten)|^briefing$", "Morning plan"),
+                            (r"(?:evening|night|ak[şs]am|gece).*(?:wrap|summar|recap|review|[öo]zet|plan)|wrap.?up", "Evening summary"),
+                            (r"backup|yede[kğ]|disk|(?:health|system|server|sa[ğg]l[ıi]k|sistem|sunucu).*(?:check|kontrol)", "Health check"), (r"memory (?:check|review)|haf[ıi]za kontrol", "Memory check")):
+        if re.search(pattern, q):
+            return next(r for r in routines() if r[0] == wanted)
+    return None
+
+
+def _switch(r, act, when):
+    """Turns a built-in routine on or off, or moves it."""
+    import model_config
+    if r[4] is None:
+        return f'Error: "{r[0]}" is changed in the dashboard (Settings, or Tasks)'
+    section, switch, clock = r[4]
+    cfg = model_config.care if section == "care" else model_config.calendar_cfg
+    if when:
+        m = re.fullmatch(r"(\d{1,2}):(\d{2})", when) or re.fullmatch(r"(\d{1,2}) (\d{1,2}) \* \* \*", when)
+        if not m or not clock:
+            return f'Error: "{r[0]}" ' + ("needs a time of day like 21:00" if clock else "has no fixed time")
+        h, mi = (int(m[1]), int(m[2])) if ":" in when else (int(m[2]), int(m[1]))
+        if h > 23 or mi > 59:
+            return "Error: there is no such time"
+        cfg[clock] = f"{h:02d}:{mi:02d}"
+    if act in ("on", "off"):
+        cfg[switch] = act == "on"
+    model_config.save()
+    return "Now: " + _routine_line(next(x for x in routines() if x[0] == r[0])) + ". This is built in, not a separate task."
+
+
 # ───────────────────────── in every chat ─────────────────────────
 def prompt_block():
     import conversation as conv
@@ -122,6 +181,9 @@ def prompt_block():
             f'"{t["name"]}" ' + (schedule(t["cron"]) if t["enabled"] else "(switched off)") + (", failed last time" if (t["last"] or {}).get("status") == "error" else "") for t in rows[:15])
             + (f" and {len(rows) - 15} more" if len(rows) > 15 else "")) if rows else "- You have no scheduled tasks."
 
+    def built_in():
+        return "- What you do by yourself anyway, built in, without a task:\n" + "\n".join("  - " + _routine_line(r) for r in routines())
+
     def work():
         now = [f'the task "{conv.sched.running}"'] if conv.sched.running else []
         now += [f'the background job "{j["title"]}"' for j in jobs.manager.list(20) if j["status"] in ("running", "queued")]
@@ -133,7 +195,8 @@ def prompt_block():
 
     def watch():
         rows = [t["name"] for t in triggers.store.items() if t["enabled"]]
-        return "- You watch for these events: " + ", ".join(f'"{n}"' for n in rows[:10]) if rows else ""
+        return "- You watch for these events (pages, prices, feeds...): " + ", ".join(f'"{n}"' for n in rows[:10]) if rows else \
+            "- Watching pages, prices, feeds and repositories for changes is built in too (event triggers), nothing is set up yet." if model_config.triggers["enabled"] else ""
 
     def told():
         names = {t["name"] for t in conv.sched.list_tasks()}
@@ -142,12 +205,14 @@ def prompt_block():
 
     def laptop():
         return f"- Their laptop is {'connected' if satellite.hub.connected else 'not connected, so you cannot do anything on it now'}." if satellite.enabled() else ""
-    lines = [x for x in (_part(f) for f in (tasks, work, ready, watch, told, laptop)) if x]
+    lines = [x for x in (_part(f) for f in (tasks, built_in, work, ready, watch, told, laptop)) if x]
     return ("About yourself (true right now):\n"
             f"You are Daemon, a personal assistant that runs day and night as a program on the user's own server. They reach you through {_part(reach, 'a web dashboard')}. "
             f"You think with the model {llm.model_for('chat')}.\n" + "\n".join(lines) +
             "\nWhen they ask what you do, did, can do, how you are set up or why something happened, call about_yourself first and answer from that. "
-            "Never guess about yourself, and never say you have no tasks or cannot do something before you looked. Do not talk about any of this unasked.")
+            "Never guess about yourself, and never say you have no tasks or cannot do something before you looked. Do not talk about any of this unasked.\n"
+            "When they ask what you could do for them, or which task to add: go through the lists above first. What you do already is not a new idea: say that you do it. "
+            "What is switched off: offer to switch it on, not to build it again. Offer as new only what is really missing, or what a built-in one lacks (say what).")
 
 
 # ───────────────────────── the parts of Daemon ─────────────────────────
@@ -171,10 +236,7 @@ def features():
         ("Event triggers", m.triggers["enabled"] and _on("add_trigger"), "tell or do something when a page, price, feed, repository, file or webhook changes", "Tasks > Event triggers, " + T + "add_trigger"),
         ("Reminders", _on("remind_me"), "once, repeated, or again and again until done", T + "remind_me"),
         ("Calendar", _on("calendar_add"), "events with a reminder", T + "calendar_add"),
-        ("Morning plan", m.calendar_cfg["briefing"], f"the plan of the day at {m.calendar_cfg['briefing_time']}", S + "Automation"),
-        ("Evening summary", m.care["evening"], f"what was, what is open, what comes, at {m.care['evening_time']}", S + "Automation"),
-        ("Speaking up by yourself", m.care["ideas"] != "off", "you notice what does not fit in their plans" + (" (for now only listed in Tasks)" if m.care["ideas"] == "watch" else ""), "Tasks > What Daemon noticed by itself"),
-        ("Asking about their plans", m.care["promises"], "they said they would do something: you ask that evening", S + "Automation"),
+        *[(r[0], r[1], f"{r[2]}: {r[3]}", {"Speaking up by yourself": "Tasks > What Daemon noticed by itself", "Learning from chats": "Memory"}.get(r[0], S + "Automation")) for r in routines()],
         ("Memory", m.memory["enabled"], "pages about the user, their projects and people; you learn from chats", "Memory"),
         ("Searching earlier chats", _on("search_past"), "by meaning", T + "search_past"),
         ("Inbox", _on("inbox_add"), "notes, links and files they save", T + "inbox_add"),
@@ -237,7 +299,7 @@ def about_yourself(topic: str = "") -> str:
     Call it for every question about yourself instead of guessing
 
     Args:
-        topic: tasks | jobs | triggers | messages (what you sent by yourself) | actions (the tools you used lately) | features (all, on or off) | health | cost, or the name of one task, or words of a feature ("evening summary"). Empty = overview
+        topic: tasks | routines (what you do without a task) | jobs | triggers | messages (what you sent by yourself) | actions (the tools you used lately) | features (all, on or off) | health | cost, or the name of one task, or words of a feature ("evening summary"). Empty = overview
     """
     import conversation as conv
     import jobs
@@ -257,6 +319,8 @@ def about_yourself(topic: str = "") -> str:
         return "\n\n".join(f"[{_clock(x['at'])}{'' if x['ok'] else ', NOT delivered'}]\n{x['text']}" for x in sent()[:12]) or "You sent nothing by yourself in the last three days."
     if q in ("actions", "action", "log", "tools used"):
         return "\n".join(f"{_clock(e['ts'])} ({e['source']}) {e['tool']} {e['args']} -> {e['decision']}" + (", it failed" if e['result'].startswith('Error') else '') for e in toolguard.recent(25)) or "Nothing yet."
+    if q in ("routines", "routine", "built in", "built-in"):
+        return "\n".join(map(_routine_line, routines()))
     if q in ("features", "feature", "settings", "abilities", "help", "tools"):
         return _features()
     if q in ("health", "status"):
@@ -266,7 +330,7 @@ def about_yourself(topic: str = "") -> str:
         return conv.signal_cost()
     if q in ("", "overview", "all"):
         off = [r[0] for r in features() if not r[1]]
-        return "\n\n".join(x for x in ("Scheduled tasks:\n" + _part(tasks), "Background jobs:\n" + _part(lambda: "\n".join(f'"{j["title"]}": {j["status"]}' for j in jobs.manager.list(5)) or "none"),
+        return "\n\n".join(x for x in ("Scheduled tasks:\n" + _part(tasks), "Built in, without a task:\n" + _part(lambda: "\n".join(map(_routine_line, routines()))), "Background jobs:\n" + _part(lambda: "\n".join(f'"{j["title"]}": {j["status"]}' for j in jobs.manager.list(5)) or "none"),
                                        "Event triggers:\n" + _part(triggers.list_triggers), "Switched off: " + (", ".join(off) or "nothing"), "Ask again with a topic for details.") if x)
     hits, _ = _find_task(q)
     if len(hits) == 1:
@@ -280,13 +344,13 @@ def about_yourself(topic: str = "") -> str:
 # ───────────────────────── its own tasks ─────────────────────────
 def scheduled_task(action: str, name: str, what: str = "", when: str = "", notify: str = "", new_name: str = "") -> str:
     """
-    Make or change one of your scheduled tasks: things you do by yourself at fixed times. Only when the user asks for it. For a plain "remind me" use remind_me
+    Make or change one of your scheduled tasks: things you do by yourself at fixed times. Also switches your built-in routines on or off or moves them (Morning plan, Evening summary, Health check, Memory check). Only when the user asks for it. For a plain "remind me" use remind_me
 
     Args:
-      action: add | change | on | off | run (once, now) | delete
+      action: add | new (add although something like it is built in) | change | on | off | run (once, now) | delete
       name: Name of the task, short for a new one: "Morning news"
       what: For add and change: the instruction you will get then, complete, because you will not see this chat
-      when: For add and change: a cron line "minute hour day month weekday", e.g. "0 8 * * *" = every day 08:00, "30 18 * * 1-5" = weekdays 18:30
+      when: For add and change: a cron line "minute hour day month weekday", e.g. "0 8 * * *" = every day 08:00, "30 18 * * 1-5" = weekdays 18:30. For a built-in routine just 21:00
       notify: always (default) | unless_quiet (only when there is something to report) | off
       new_name: Only to rename
 
@@ -303,9 +367,17 @@ def scheduled_task(action: str, name: str, what: str = "", when: str = "", notif
                 return f'Error: there is a task "{name}" already. Use change'
             if len(rows) >= 50:
                 return "Error: there are 50 tasks already"
+            r = _find_routine(name)
+            if r and not re.search(r"\bnew\b", act):
+                return (f"Not made: you have this built in already. {_routine_line(r)}. " + ("Tell them so. " if r[1] else "Switch it on with action=on and this name. ")
+                        + "If they want something it does not do, make a task for only that part, with action=new and a name that says what is different.")
             import tools
             t = conv.sched.create({**data, "name": name, "tools": [x for x in TASK_TOOLS if x in tools.available_functions]})
             return "Made: " + _line_of(t["id"]) + ". It can search the web and read the calendar; other tools are added in Tasks."
+        if not hits and act in ("on", "off", "change"):
+            r = _find_routine(name)
+            if r:
+                return _switch(r, act, str(when or "").strip())
         if len(hits) != 1:
             return ("Error: which one? " if hits else "Error: no task has that name. Tasks: ") + ("; ".join(f'"{t["name"]}"' for t in hits or rows) or "none")
         t = hits[0]
