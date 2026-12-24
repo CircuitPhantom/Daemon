@@ -78,7 +78,7 @@ with TestClient(server.app) as c:
     rid = r["reminders"][0]["id"]; ok(c.delete(f"/api/reminders/{rid}").json()["reminders"]==[], "delete"); ok(c.delete("/api/reminders/nope").status_code==404, "404")
     # profiles
     s = c.get("/api/settings").json(); print(list(s["profiles"]))
-    ok(set(s["profiles"])=={"Off","Read only","Assistant","Desktop","Full"} and len(s["profiles"]["Full"])== 37, s["profiles"].keys())
+    ok(set(s["profiles"])=={"Off","Read only","Assistant","Desktop","Full"} and len(s["profiles"]["Full"])== 46, s["profiles"].keys())
     s = c.post("/api/settings", json={"profile":"Read only"}).json(); ok(sorted(n for n,v in s["tools"].items() if v)==sorted(s["profiles"]["Read only"]), "apply")
     ok(c.post("/api/settings", json={"profile":"nope"}).status_code==404, "bad profile")
     c.put("/api/profiles/Mine", json={"tools":["get_time","bogus","get_time"]}); s=c.get("/api/settings").json(); ok(s["profiles"]["Mine"]==["get_time"], s["profiles"]["Mine"])

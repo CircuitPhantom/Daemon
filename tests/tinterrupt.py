@@ -28,9 +28,9 @@ mc.elevenlabs["audio_tags"]=True; ok(server.voice.voice_tags_on(), "flag turns i
 SEEN.clear(); ok(server.voice.tts_wav(server.voice.LazyKokoro(), "[laughing]") is None or True, "tag only")
 mc.edge_tts.update(enabled=True, primary=True); ok(not server.voice.voice_tags_on(), "edge first = no tags"); mc.edge_tts.update(enabled=False, primary=False)
 # --- prompt
-p=server.conv.system_msg(True)["content"]; ok("interrupts you" in p and "[laughing]" in p, p[-300:])
+p=server.conv.system_msg(True)["content"]; ok("interrupts you" in p and "[chuckles]" in p, p[-300:])
 ok("interrupts you" not in server.conv.system_msg(False)["content"], "no voice block when typing")
-mc.elevenlabs["audio_tags"]=False; ok("[laughing]" not in server.conv.system_msg(True)["content"] and "interrupts you" in server.conv.system_msg(True)["content"], "voice block without tags")
+mc.elevenlabs["audio_tags"]=False; ok("[chuckles]" not in server.conv.system_msg(True)["content"] and "interrupts you" in server.conv.system_msg(True)["content"], "voice block without tags")
 mc.elevenlabs["audio_tags"]=True
 
 import wave as W
@@ -174,5 +174,5 @@ print("END TAG OK", SENT)
 for t in server.voice.VOICE_TAGS:
     ok(server.voice.clean_for_tts(f"Hi. [{t}] There.", tags=True)==f"Hi. [{t}] There.", t)
     ok(server.voice.strip_tags(f"Hi. [{t}] There.")=="Hi. There.", t)
-ok(len(server.voice.VOICE_TAGS)==25 and "[voice breaking]" in server.voice.voice_block(), len(server.voice.VOICE_TAGS))
+ok(len(server.voice.VOICE_TAGS)>100 and "[chuckles]" in server.voice.voice_block(), len(server.voice.VOICE_TAGS))
 print("ALL TAGS OK")

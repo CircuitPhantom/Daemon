@@ -6,7 +6,7 @@ def ok(c,m=""):
     if not c: print("FAIL",m); sys.exit(1)
 QUEUE=[]; SEARCH=[]; IGN=[]; MODE=["ok"]; CALLS=[]; ACTIVE=["d1"]; FAILS=[0]; NOW={}
 DEVS=[{"id":"d1","name":"Arch laptop","type":"Computer","is_active":True},
-      {"id":"d2","name":"Poyraz's iPhone","type":"Smartphone","is_active":False},
+      {"id":"d2","name":"Alex's iPhone","type":"Smartphone","is_active":False},
       {"id":"d3","name":"Kitchen Speaker","type":"Speaker","is_active":False}]
 class H(BaseHTTPRequestHandler):
     def log_message(self,*a): pass
@@ -68,18 +68,18 @@ for said,want in (("my phone","d2"),("iphone","d2"),("telefon","d2"),("kitchen s
     m=T._match_device(D,said); ok(m and m["id"]==want, (said,m))
 ok(T._match_device(D,"garage tv") is None, "no wrong guess")
 # transfer
-CALLS.clear(); r=T.spotify_transfer("my phone"); ok(r=="Playback moved to Poyraz's iPhone", r)
+CALLS.clear(); r=T.spotify_transfer("my phone"); ok(r=="Playback moved to Alex's iPhone", r)
 ok(("PUT","/v1/me/player",{"device_ids":["d2"],"play":True},"Bearer U1") in CALLS, CALLS)
 CALLS.clear(); r=T.spotify_transfer("kitchen speaker", False); ok("paused" in r and CALLS[-1][2]=={"device_ids":["d3"],"play":False}, (r,CALLS))
 ok(T.spotify_transfer("garage tv").startswith("Error: no device like 'garage tv'. Available: Arch laptop"), T.spotify_transfer("garage tv"))
 # play on a device
-CALLS.clear(); r=T.spotify_play("https://open.spotify.com/track/AAA?si=1", "track", "phone"); ok(r=="Playing https://open.spotify.com/track/AAA?si=1 on Poyraz's iPhone", r)
+CALLS.clear(); r=T.spotify_play("https://open.spotify.com/track/AAA?si=1", "track", "phone"); ok(r=="Playing https://open.spotify.com/track/AAA?si=1 on Alex's iPhone", r)
 ok(("PUT","/v1/me/player/play?device_id=d2",{"context_uri":"spotify:album:ALB","offset":{"uri":"spotify:track:AAA"}},"Bearer U1") in [c[:4] for c in CALLS], CALLS)
 CALLS.clear(); T.spotify_play("https://open.spotify.com/playlist/PL1","playlist","kitchen speaker"); ok(LP()[2]=={"context_uri":"spotify:playlist:PL1"} and "device_id=d3" in LP()[1], CALLS)
 CALLS.clear(); T.spotify_play("Liked Songs","track","phone"); ok(LP()[2]=={"context_uri":"spotify:user:user42:collection"}, CALLS)
 # a sleeping device is woken first (transfer, then play), and a play that fails twice while it wakes up is retried
 ACTIVE[0]="d1"; CALLS.clear(); FAILS[0]=2; t0=__import__("time").time()
-r=T.spotify_play("https://open.spotify.com/track/BBB","track","phone"); ok(r.endswith("on Poyraz's iPhone"), r)
+r=T.spotify_play("https://open.spotify.com/track/BBB","track","phone"); ok(r.endswith("on Alex's iPhone"), r)
 kinds=[(c[0],c[1].split("?")[0]) for c in CALLS if c[0]=="PUT"]
 ok(kinds[0]==("PUT","/v1/me/player") and kinds.count(("PUT","/v1/me/player/play"))==3, kinds)         # 2 failures + 1 success
 ok([c for c in CALLS if c[0]=="PUT"][0][2]=={"device_ids":["d2"],"play":False}, CALLS)
@@ -90,10 +90,10 @@ ok([c[1].split("?")[0] for c in CALLS if c[0]=="PUT"]==["/v1/me/player/play"], C
 ACTIVE[0]="d1"
 # Spotify answers 204 but the phone ignores the command: one more try, then an honest error
 MODE[0]="ignore_first"; IGN.clear(); NOW.clear(); ACTIVE[0]="d2"; CALLS.clear()
-r=T.spotify_play("https://open.spotify.com/track/DDD","track","phone"); ok(r.endswith("Poyraz's iPhone") and NOW["uri"]=="spotify:track:DDD", r)
+r=T.spotify_play("https://open.spotify.com/track/DDD","track","phone"); ok(r.endswith("Alex's iPhone") and NOW["uri"]=="spotify:track:DDD", r)
 ok(len([c for c in CALLS if c[0]=="PUT" and "/play" in c[1]])==2, "sent twice (album+offset ignored once, then the plain uris form)")
 MODE[0]="ignore"; NOW.clear(); NOW.update(dev="d1", uri="spotify:track:OLD")
-r=T.spotify_play("https://open.spotify.com/track/EEE","track","phone"); ok(r.startswith("Error: Spotify accepted the command but Poyraz's iPhone did not start it (now: Song on x"), r)
+r=T.spotify_play("https://open.spotify.com/track/EEE","track","phone"); ok(r.startswith("Error: Spotify accepted the command but Alex's iPhone did not start it (now: Song on x"), r)
 MODE[0]="ok"; NOW.clear(); ACTIVE[0]="d1"
 # search with your own login: your market, and a version that is playable there
 SEARCH.clear(); r=T.spotify_play("505","track","phone"); ACTIVE[0]="d1"; NOW.clear()
@@ -101,11 +101,11 @@ ok(SEARCH and SEARCH[-1][0]["market"]==["from_token"] and SEARCH[-1][1]=="Bearer
 ok("Playing 505 by Arctic Monkeys" in r, r)
 # the phone ignores "play" but obeys "queue + next"
 MODE[0]="queue_only"; NOW.clear(); QUEUE.clear(); ACTIVE[0]="d2"
-r=T.spotify_play("https://open.spotify.com/track/QQQ","track","phone"); ok(r.endswith("Poyraz's iPhone") and NOW.get("uri")=="spotify:track:QQQ", (r,NOW))
+r=T.spotify_play("https://open.spotify.com/track/QQQ","track","phone"); ok(r.endswith("Alex's iPhone") and NOW.get("uri")=="spotify:track:QQQ", (r,NOW))
 MODE[0]="ok"; NOW.clear(); ACTIVE[0]="d1"
 # the real Mi A3: ignores {"uris"}, obeys "album + offset"; and an already playing phone gets switched to the new song
 MODE[0]="album_only"; NOW.clear(); NOW.update(dev="d2", uri="spotify:track:OLD"); ACTIVE[0]="d2"; CALLS.clear()
-r=T.spotify_play("https://open.spotify.com/track/NEW","track","phone"); ok(r.endswith("Poyraz's iPhone") and NOW["uri"]=="spotify:track:NEW", (r,NOW))
+r=T.spotify_play("https://open.spotify.com/track/NEW","track","phone"); ok(r.endswith("Alex's iPhone") and NOW["uri"]=="spotify:track:NEW", (r,NOW))
 ok(len([c for c in CALLS if c[0]=="PUT" and "/play" in c[1]])==1, "first try was enough")
 MODE[0]="ok"; NOW.clear(); ACTIVE[0]="d1"
 # errors are readable

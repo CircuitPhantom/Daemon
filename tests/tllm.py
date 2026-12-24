@@ -53,7 +53,7 @@ SENT=[]; scheduler.send_message=lambda t:(SENT.append(t) or (True,"ok"))
 sc=llm.tool_schema(tools.calendar_add)["function"]
 ok(sc["name"]=="calendar_add" and sc["parameters"]["required"]==["title","date"] and sc["parameters"]["properties"]["remind_minutes"]["type"]=="integer" and "all-day" in sc["description"].lower(), sc)
 ok("2026-11-02" in sc["parameters"]["properties"]["date"]["description"], sc["parameters"]["properties"]["date"])
-allj=json.dumps([llm.tool_schema(f) for f in tools.available_functions.values()]); ok(len(allj)<16500, len(allj))
+allj=json.dumps([llm.tool_schema(f) for f in tools.available_functions.values()]); ok(len(allj)<22500, len(allj))       # all tools on (ws_run and browser came later)
 ok(llm.tool_schema(tools.remind_me)["function"]["parameters"]["required"]==["message","when"], "required")
 # messages
 A=llm.AttrDict
@@ -73,7 +73,7 @@ ok(mc.load() and mc.llm["timeout"]==60 and llm.name()=="127.0.0.1" and llm.confi
 R=llm.Client(); REQ.clear()
 r=R.chat(model="ignored",messages=[{"role":"system","content":"S"},{"role":"user","content":"hello"}],tools=[tools.get_time],stream=False,think=True,options={"num_ctx":8192})
 ok(r.message.content=="OK" and r.message.thinking=="hmm", ("cloud answer",r))
-p=[x for x in REQ if x[0]=="POST"][0]; ok(p[1]=="/v1/chat/completions" and p[2]["Authorization"]=="Bearer gsk_test" and p[3]["model"]=="llama-3.3-70b-versatile" and p[3]["tools"][0]["function"]["name"]=="get_time" and "daemon" in p[2]["User-Agent"], p)
+p=[x for x in REQ if x[0]=="POST"][0]; ok(p[1]=="/v1/chat/completions" and p[2]["Authorization"]=="Bearer gsk_test" and p[3]["model"]=="ignored" and p[3]["tools"][0]["function"]["name"]=="get_time" and "daemon" in p[2]["User-Agent"], p)
 chunks=list(R.chat(messages=[{"role":"user","content":"hello"}],stream=True)); ok("".join(c.message.content for c in chunks)=="Hi there", chunks)
 MODE[0]="think"; ch=list(R.chat(messages=[{"role":"user","content":"hello"}],stream=True,think=True)); MODE[0]="ok"
 ok("".join(c.message.content for c in ch)=="Hello world" and "".join(c.message.thinking for c in ch)=="plan itdeep thought", ch)

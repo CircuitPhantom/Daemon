@@ -53,4 +53,4 @@ class Client:
 import llm as _llm
 _llm.CLOUD = Client()
 _llm.configured = lambda: True
-_llm._sees_images = lambda: True
+_llm._sees_images = lambda *a: True

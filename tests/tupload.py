@@ -61,12 +61,12 @@ with TestClient(server.app) as client:
     ok("The sky is green on Mars." in ollama.SEEN[-1]["last"]["content"] or any("sky is green" in str(m.get("content")) for m in ollama.SEEN[-1]["all"]), ollama.SEEN[-1]["last"])
     ok(any(e.get("type")=="done" for e in ev), "done")
     # photo with non-vision model -> note, no images
-    import llm; llm._sees_images=lambda: False
+    import llm; llm._sees_images=lambda *a: False
     ev=say({"text":"what is this", "speak":False, "files":[{"name":"p.png","data":pic}]})
     last=ollama.SEEN[-1]["last"]; ok(not last.get("images"), "no images for text model")
     ok("p.png" in last["content"], last["content"])
     # photo with vision model -> images present, removed from history afterwards
-    mc.uploads["vision"]=True; llm._sees_images=lambda: True
+    mc.uploads["vision"]=True; llm._sees_images=lambda *a: True
     ev=say({"text":"what is this", "speak":False, "files":[{"name":"p.png","data":pic}]})
     last=ollama.SEEN[-1]["last"]; ok(last.get("images") and len(last["images"])==1, "image attached for vision")
     ev=say({"text":"and now?", "speak":False})

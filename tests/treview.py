@@ -18,7 +18,7 @@ ok("data_dir: /srv/signal" in open("cfg35.yaml").read() and "tools_seen" in open
 
 # memory: forget never removes a random note
 import memstore
-memstore.add("The user's name is Poyraz."); memstore.add("The user has a cat named Pasha.")
+memstore.add("The user's name is Alex."); memstore.add("The user has a cat named Pasha.")
 ok(memstore.forget("the user") .startswith("Nothing to forget") , memstore.forget("the user"))
 ok(memstore.forget("dog named Rex")=="No matching memory found." and len(memstore.items())==2, "no match keeps both")
 ok("Pasha" in memstore.forget("cat Pasha") and len(memstore.items())==1, "right one")
