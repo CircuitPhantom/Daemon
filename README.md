@@ -9,6 +9,8 @@ manage a calendar and reminders, play Spotify, call you on the phone, use [MCP s
 
 **Website:** https://circuitphantom.github.io/Daemon/
 
+![The start screen: the day on one line, plans above it and Daemon's own work below](docs/images/dashboard.png)
+
 > Status: personal project, shared as is. This branch (`main`) is the **Linux** version, developed on Arch + Hyprland with the server on Debian.
 
 > **Using Windows?** Daemon has a Windows 10/11 port with PowerShell setup scripts and Windows computer control. It lives in the [`windows` branch](https://github.com/CircuitPhantom/Daemon/tree/windows), so clone that one instead:

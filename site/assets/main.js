@@ -150,7 +150,9 @@
     ['call me when the build is done', 'call_me', 'Your phone rings and Daemon reads you the result.'],
     ['remind me at 18:00 to call mom', 'remind_me', 'A Signal message arrives at 18:00.'],
     ['search the web for today’s tech news', 'web_search', 'It finds the pages, reads them and sums them up.'],
+    ['tell me when this page changes', 'add_trigger', 'It checks the page and writes to you on Signal.'],
     ['pause the music', 'media_control', 'Runs on your laptop, through the agent.'],
+    ['undo that', 'undo', 'Takes back what the last answer changed.'],
     ['check the disk usage', 'execute_command', 'Asks for your approval, then runs the command.'],
     ['open x.com and introduce yourself', 'computer', 'Looks at the screen, then uses mouse and keyboard.']
   ];
@@ -232,13 +234,13 @@
 
   /* ---------- Tool profiles (lists copied from DEFAULT_PROFILES in model_config.py) ---------- */
   var READ_ONLY = ['read_file', 'list_directory', 'search_files', 'search_text', 'fetch_url', 'web_search',
-    'system_info', 'get_time', 'calculate', 'calendar_list', 'inbox_search', 'inbox_recent'];
+    'system_info', 'get_time', 'calculate', 'calendar_list', 'inbox_search', 'inbox_recent', 'search_past'];
   var REMIND = ['remind_me', 'list_reminders', 'cancel_reminder'];
   var PROFILES = {
     'Off': { tools: [], text: 'Chat only. The model gets no tools.' },
     'Read only': { tools: READ_ONLY, text: 'It can look things up: read files, search the web, check the calendar and inbox. It cannot change anything.' },
     'Assistant': { tools: READ_ONLY.concat(REMIND, ['send_message', 'call_me', 'calendar_add', 'calendar_update', 'calendar_delete',
-      'write_file', 'send_file', 'inbox_add', 'inbox_delete', 'start_job']), text: 'Adds reminders, calendar, notes, Signal messages, phone calls and background jobs. Writing or sending a file asks first.' },
+      'write_file', 'send_file', 'inbox_add', 'inbox_delete', 'start_job', 'show_card', 'undo', 'make_tool', 'add_trigger', 'list_triggers', 'remove_trigger']), text: 'Adds reminders, calendar, notes, Signal messages, phone calls, background jobs and event triggers. Writing or sending a file asks first.' },
     'Desktop': { tools: READ_ONLY.concat(REMIND, ['media_control', 'volume', 'clipboard_read', 'clipboard_write', 'open_url', 'open_app',
       'spotify_play', 'spotify_devices', 'spotify_transfer']), text: 'Read only plus reminders, media keys, volume, clipboard, apps and Spotify.' },
     'Full': { tools: null, text: 'Every tool, including the shell and computer control. The risky ones still ask first, and computer control also needs the switch on the laptop.' }
