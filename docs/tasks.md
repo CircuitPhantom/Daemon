@@ -19,6 +19,14 @@ Create them in the dashboard (Tasks drawer) or edit `tasks.yaml` by hand (the se
 
 - Limits: `limits.task_rounds` (6), `limits.task_timeout` (300 s, three times that with `ws_run` or `browser`). A task missed while the server was off runs at start if it is at most `limits.task_catchup_hours` (6) late.
 
+### Ask Daemon about them, or let it change them
+Daemon knows its own tasks, what they found, what it is working on, what it sent you by itself and which of its features are on. Ask: "what did
+the news task find?", "why did you write to me at 8?", "can you call me, and where do I switch that on?". It looks it up in the running
+program (`about_yourself`, always there) instead of guessing.
+
+With `scheduled_task` on (Settings > Tools) it also makes and changes tasks: "every weekday at 7 look up the weather", "move the news to 9:30",
+"run it now", "switch it off". "Undo" takes that back. A task it makes gets only reading tools (web search, pages, calendar...); add others in Tasks.
+
 ## Background jobs
 `/job compare the three best USB-C hubs under 30 USD` on Signal (or "research this and tell me later" in chat) starts a longer task in the background. Details in [FEATURES.md](../FEATURES.md#2-background-jobs).
 

@@ -20,12 +20,13 @@ KEEP, MAX_AGE = 40, 3 * 86400
 WATCHED = {"calendar_add": ("calendar", "added"), "calendar_update": ("calendar", "changed"), "calendar_delete": ("calendar", "removed changed"),
            "inbox_add": ("inbox", "added"), "inbox_delete": ("inbox", "removed"), "remind_me": ("reminders", "added"),
            "cancel_reminder": ("reminders", "removed"), "remember": ("memory", "added changed"), "forget": ("memory", "removed"),
-           "add_trigger": ("triggers", "added"), "remove_trigger": ("triggers", "removed"), "make_tool": ("mytools", "added removed changed")}
+           "add_trigger": ("triggers", "added"), "remove_trigger": ("triggers", "removed"), "make_tool": ("mytools", "added removed changed"),
+           "scheduled_task": ("tasks", "added removed changed")}
 FINAL = {"send_message": "a message that was sent", "send_file": "a file that was sent", "call_me": "a phone call", "execute_command": "a command on the server",
          "ws_run": "a command in the workspace", "browser": "what was done on a website", "computer": "what was done on your computer",
          "open_app": "an app that was opened", "open_url": "a page that was opened", "clipboard_write": "the clipboard",
          "spotify_play": "the music", "spotify_transfer": "the music", "media_control": "the music", "volume": "the volume"}
-WHERE = {"calendar": "calendar entry", "inbox": "inbox note", "reminders": "reminder", "memory": "memory", "triggers": "trigger", "mytools": "own tool"}
+WHERE = {"calendar": "calendar entry", "inbox": "inbox note", "reminders": "reminder", "memory": "memory", "triggers": "trigger", "mytools": "own tool", "tasks": "scheduled task"}
 _lock = threading.RLock()
 
 
@@ -63,6 +64,10 @@ class _Store:
             import conversation
             r = conversation.rem
             self.lock, self.read, self.write = r._lock, r._read, r._write
+        elif name == "tasks":
+            import conversation
+            s = conversation.sched
+            self.lock, self.read, self.write = s._lock, lambda: s._tasks, s.put_back
         elif name == "triggers":
             import triggers
             s = triggers.store

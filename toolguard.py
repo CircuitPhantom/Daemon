@@ -33,7 +33,7 @@ current = contextvars.ContextVar("daemon_turn", default=None)
 # Tools that can be put behind an approval (the switch list in Settings > Security)
 CHOICES = ["execute_command", "write_file", "send_file", "send_message", "call_me", "clipboard_write", "open_app",
            "open_url", "screenshot", "calendar_delete", "inbox_delete", "spotify_play", "ws_run", "browser", "calendar_update",
-           "start_job"]
+           "start_job", "scheduled_task"]
 ONCE_PER_TURN = {"computer", "ws_run", "browser"}     # one OK covers the whole turn (they need many small steps)
 ALWAYS_ASK = {"computer"}              # asked even when it is not in confirm_tools (while security.confirm is on)
 MAX_LOG = 2000

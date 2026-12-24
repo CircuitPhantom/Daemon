@@ -41,6 +41,7 @@ import outside
 import phone_bridge
 import initiative
 import promises
+import selfinfo
 import reminders
 import scheduler
 import signal_bot
@@ -116,7 +117,7 @@ def system_msg(speak=False, text=""):
     content = model_config.system_prompt["content"]
     mem = memstore.prompt_block(_said_lately(text))
     desk = _desktop_hint()
-    old = "\n\n".join(x for x in (summary_block(), promises.prompt_block(), initiative.prompt_block(), _open_reminders()) if x)
+    old = "\n\n".join(x for x in (summary_block(), promises.prompt_block(), initiative.prompt_block(), _open_reminders(), selfinfo.prompt_block()) if x)
     return {"role": "system", "content": content + ("\n\n" + outside.RULE if outside.on() else "") + ("\n\n" + desk if desk else "") + ("\n\n" + mem if mem else "") + ("\n\n" + old if old else "") + ("\n\n" + voice.voice_block() + _talk_block() if speak else "")}
 
 
@@ -560,7 +561,7 @@ def _early_key(msgs, model, offered, tone, fid, ticks=""):
 
 
 def _offered():
-    return list(model_config.available_tools), ([reminder_done] if rem.open() else []) + ([initiative.idea_feedback] if initiative.prompt_block() else []) + memstore.tool_fns() + mytools.tool_fns() + mcp_client.tool_fns()
+    return list(model_config.available_tools), [selfinfo.about_yourself] + ([reminder_done] if rem.open() else []) + ([initiative.idea_feedback] if initiative.prompt_block() else []) + memstore.tool_fns() + mytools.tool_fns() + mcp_client.tool_fns()
 
 
 def think_early(text, tone="", fid=""):

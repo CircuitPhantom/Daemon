@@ -13,7 +13,8 @@ Desktop, Full (every tool) or your own (`tool_profiles` in `config.yaml`). Tools
 | Reminders and phone | `remind_me`, `list_reminders`, `cancel_reminder`, `send_message` (Signal), `call_me` (Twilio call) |
 | Calendar | `calendar_list`, `calendar_add`, `calendar_update`, `calendar_delete` |
 | Inbox (notes, links, files archive) | `inbox_add`, `inbox_search`, `inbox_recent`, `inbox_delete` |
-| Background work | `start_job` |
+| Background work | `start_job`, `scheduled_task` (its own tasks, [docs](docs/tasks.md)) |
+| About itself | `about_yourself`: its tasks, jobs, messages and features (always on) |
 | Events | `add_trigger`, `list_triggers`, `remove_trigger` ([docs](docs/triggers.md)) |
 | Workspace | `ws_run`, `browser` ([docs](docs/workspace.md)) |
 | Memory | `remember`, `open_memory`, `forget`, `search_past` ([docs](docs/memory.md)) |

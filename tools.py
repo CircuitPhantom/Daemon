@@ -2440,11 +2440,12 @@ available_functions = {
 #   triggers.py   "when this happens, do that" (add_trigger...)
 #   mytools.py    tools Daemon makes for itself (make_tool)
 #   undo.py       taking back what it did
-for _mod in ("workspace", "semsearch", "triggers", "mytools", "undo"):
+#   selfinfo.py   its own scheduled tasks (scheduled_task)
+for _mod in ("workspace", "semsearch", "triggers", "mytools", "undo", "selfinfo"):
     try:
         available_functions.update(__import__(_mod).TOOLS)
     except ImportError as _e:
-        if _e.name not in ("workspace", "semsearch", "triggers", "mytools", "undo", "model_config", "numpy"):
+        if _e.name not in ("workspace", "semsearch", "triggers", "mytools", "undo", "selfinfo", "model_config", "numpy"):
             raise
 
 

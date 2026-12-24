@@ -28,6 +28,7 @@ manage a calendar and reminders, play Spotify, call you on the phone, use [MCP s
 - **Apps in the chat**: calculators, boards, quizzes it draws for you, which keep their state ([more](docs/apps.md))
 - **Hard to trick**: text from web pages and files cannot make it act without your yes, with a self-test ([more](docs/outside-text.md))
 - **Speaks up by itself**, if you want: notices what does not fit in your plans and picks the right moment ([more](docs/ideas.md))
+- **Knows itself**: ask what its tasks found, what it did or how to switch something on ([more](docs/tasks.md))
 - **Undo** for what it changed in your calendar, reminders, notes, memory and files
 - **Start screen**: your day on one line (your plans above, Daemon's own work below), what comes next, recent chats and how the server is doing
 - **Voice**: wake word ("hey daemon"), local Whisper or cloud speech-to-text, Kokoro / Edge / ElevenLabs voices

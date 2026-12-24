@@ -9,6 +9,7 @@ the parts. The rest lives in:
   live_voice.py     live listening on the web call: end of turn, "mm-hmm", short sounds over the voice
   live_camera.py    what the camera shows during a web call
   speaker.py        whose voice it is: other voices are left out
+  selfinfo.py       what Daemon knows about itself: its tasks, jobs, messages, features
   initiative.py     Daemon speaks up by itself: what it noticed, when and where to say it
   announce.py       what Daemon tells you in the middle of a call (a job is done, a timer rang)
   cards.py          live cards: timers, lists, tables and charts next to what is said

@@ -371,7 +371,7 @@ DEFAULT_PROFILES = {
     "Read only": READ_ONLY,
     "Assistant": READ_ONLY + ["remind_me", "list_reminders", "cancel_reminder", "send_message", "call_me", "calendar_add",
                                   "calendar_update", "calendar_delete", "write_file", "send_file", "inbox_add", "inbox_search", "inbox_recent",
-                                  "inbox_delete", "start_job", "show_card", "show_app", "undo", "make_tool", "add_trigger", "list_triggers", "remove_trigger"],
+                                  "inbox_delete", "start_job", "show_card", "show_app", "undo", "make_tool", "add_trigger", "list_triggers", "remove_trigger", "scheduled_task"],
     "Desktop": READ_ONLY + ["remind_me", "list_reminders", "cancel_reminder", "media_control", "volume",
                             "clipboard_read", "clipboard_write", "open_url", "open_app", "spotify_play", "spotify_devices",
                             "spotify_transfer"],

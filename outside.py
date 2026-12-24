@@ -32,7 +32,7 @@ FROM = {"web_search": "a web search", "fetch_url": "", "browser": "", "ws_run": 
         "inbox_search": "your inbox", "inbox_recent": "your inbox", "clipboard_read": "the clipboard", "screenshot": "the screen",
         "computer": "the screen", "search_past": ""}
 PRIVATE = {"read_file", "search_text", "clipboard_read", "calendar_list", "inbox_search", "inbox_recent", "search_past", "open_memory",
-           "list_reminders", "execute_command", "list_directory", "search_files"}
+           "list_reminders", "about_yourself", "execute_command", "list_directory", "search_files"}
 
 # What you would say when you want one of these. English and Turkish, word beginnings.
 _W = lambda s: re.compile(r"(?<!\w)(?:" + s + ")", re.I)
@@ -42,6 +42,8 @@ _NOTE = _W(r"inbox|note|save|keep|store|write (?:it |this |that )?down|bookmark|
 _MEM = _W(r"rememb|memor|note|keep in mind|save|learn|forget|page|hat[ıi]rla|haf[ıi]za|akl[ıi]nda|kaydet|unut|not al|not et")
 _TRIG = _W(r"trigger|watch|tell me (?:when|if)|let me know|notify|alert|monitor|keep an eye|track|check|stop|remov|delet|haber ver|takip|izle|bildir|sil")
 _JOB = _W(r"job|background|research|look into|find|compare|search|investigat|meanwhile|while we|check|ara[şs]t[ıi]r|kar[şs][ıi]la[şs]t[ıi]r|bul|arka plan")
+_TASK = _W(r"every|each (?:day|week|morning|evening|month)|daily|weekly|weekday|automat|make|create|add(?!\w)|set up|stop|pause|switch|turn (?:it |the |on|off)|chang|renam|edit|delet|remov|"
+           r"start|run (?:it|the|that|my)|schedule (?:a|it|that|this)|her (?:g[üu]n|sabah|ak[şs]am|hafta|ay|saat)|otomatik|ekle|olu[şs]tur|yap|kur(?!\w)|durdur|[çc]al[ıi][şs]t[ıi]r|kapat|a[çc](?!\w)|de[ğg]i[şs]tir|sil")
 _OPEN = _W(r"open|show|start|launch|run|go to|play|a[çc](?:ar|ab|[ıi]p|)(?!\w)|ba[şs]lat|g[öo]ster|git(?!\w)|[çc]al")
 _MAKE = _W(r"tool|make|write|create|build|script|ara[çc]|yap|yaz|olu[şs]tur")
 _CMD = _W(r"run|execut|command|install|convert|download|script|code|calculat|comput|plot|chart|analy[sz]|make|create|build|write|file|test|extract|merge|resize|"
@@ -49,7 +51,7 @@ _CMD = _W(r"run|execut|command|install|convert|download|script|code|calculat|com
 _COPY = _W(r"copy|clipboard|paste|kopyala|pano")
 _FILE = _W(r"write|save|file|create|make|note|yaz|kaydet|dosya|olu[şs]tur")
 WANT = {"calendar_add": _CAL, "calendar_update": _CAL, "calendar_delete": _CAL, "remind_me": _REM, "cancel_reminder": _REM, "reminder_done": None,
-        "inbox_add": _NOTE, "inbox_delete": _NOTE, "remember": _MEM, "forget": _MEM, "add_trigger": _TRIG, "remove_trigger": _TRIG, "start_job": _JOB,
+        "inbox_add": _NOTE, "inbox_delete": _NOTE, "remember": _MEM, "forget": _MEM, "add_trigger": _TRIG, "remove_trigger": _TRIG, "start_job": _JOB, "scheduled_task": _TASK,
         "open_url": _OPEN, "open_app": _OPEN, "make_tool": _MAKE, "ws_run": _CMD, "clipboard_write": _COPY, "write_file": _FILE, "undo": _W(r"undo|take (?:it|that) back|revert|geri al")}
 ALWAYS = {"execute_command", "computer"}        # after outside text always your yes, whatever you wrote
 
@@ -125,6 +127,8 @@ def source(name, args, out=""):
     if name == "browser":
         m = re.search(r"^URL: (\S+)", str(out), re.M)
         return host(m.group(1) if m else str(args.get("url", ""))) or "a web page"
+    if name == "about_yourself":                 # results of tasks and jobs, sent messages: text that may have come from the web
+        return "results of your own tasks" if re.search(r"^Result of |\. Result: |^\[.+\]$", str(out), re.M) else None
     return FROM.get(name) or None
 
 
