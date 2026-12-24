@@ -10,14 +10,14 @@ What it does
 
 Needs on the laptop:  pip install numpy sounddevice websockets faster-whisper   (+ portaudio, playerctl, wl-clipboard or xclip)
                       pip install openwakeword                    (only if the server uses wake.engine: openwakeword)
-Files next to it:     tools.py, wakeword.py and screeninput.py (copy them from the Daemon folder)
+Files next to it:     tools.py, wakeword.py, screeninput.py and hands.py (copy them from the Daemon folder)
 
   python daemon-agent.py --server http://SERVER:8000 --token TOKEN
   python daemon-agent.py --no-wake        only the desktop commands (no microphone)
   python daemon-agent.py --stt-model base --stt-device cuda --stt-compute float16     choose the local Whisper
   python daemon-agent.py --server-stt     let the server do the speech-to-text instead
   python daemon-agent.py --allow execute_command   also let the model run shell commands here (off by default)
-  python daemon-agent.py --allow screen_input      let the model use the mouse and keyboard here (the `computer` tool; off by default)
+  python daemon-agent.py --allow screen_input      let the model use the mouse and keyboard here (the `computer` tool and control mode; off by default)
   python daemon-agent.py --test-input              check the mouse/keyboard tools of this desktop (moves the pointer to the screen's middle)
   touch ~/.daemon-stop                             emergency brake: while this file exists the mouse and keyboard are refused
 
@@ -26,6 +26,7 @@ Settings can also be saved in ~/.config/daemon-agent.json: {"server": "...", "to
 """
 import argparse
 import asyncio
+import base64
 import json
 import os
 import platform
@@ -150,6 +151,12 @@ def load_args():
 def load_tools(allow):
     import tools                                      # the same code the server uses, running here
     funcs = {n: f for n, f in tools.REMOTE_CAPABLE.items() if n in SAFE or n in allow}
+    if "screen_input" in allow:                       # control mode (control.py on the server) needs the same permission
+        try:
+            import hands
+            funcs["screen_hands"] = hands.screen_hands
+        except ImportError:
+            log("hands.py is missing next to this file: control mode is not available")
     return funcs
 
 
@@ -199,11 +206,13 @@ def run_tool(funcs, name, args):
     fixed = ensure_session_env()
     if fixed:
         print(f"[agent] desktop session found: set {', '.join(fixed)}", flush=True)
-    if name == "screen_input" and STOP_FILE.exists():
+    if name in ("screen_input", "screen_hands") and STOP_FILE.exists():
         return f"Error: the emergency brake is on ({STOP_FILE} exists): the user stopped mouse and keyboard control"
     fn = funcs.get(name)
     if fn is None:
         return f"Error: {name} is not allowed on this laptop (start the agent with --allow {name})"
+    if name == "screen_hands":
+        return fn(**args)                              # (text, picture)
     try:
         cap = int(os.environ.get("DAEMON_MAX_OUT", "4000")) or None
         if name == "screen_input" and str(args.get("action", "")).lower() == "shortcuts" and cap:
@@ -256,10 +265,14 @@ async def link(a, funcs):
 
 
 async def answer(ws, funcs, m):
-    log("tool:", m.get("tool"), m.get("args"))
+    if m.get("tool") != "screen_hands":
+        log("tool:", m.get("tool"), m.get("args"))
     out = await asyncio.to_thread(run_tool, funcs, m.get("tool"), m.get("args") or {})
+    pic = {}
+    if isinstance(out, tuple):
+        out, pic = out[0], {"data": base64.b64encode(out[1]).decode()}
     try:
-        await ws.send(json.dumps({"type": "result", "id": m.get("id"), "output": out}))
+        await ws.send(json.dumps({"type": "result", "id": m.get("id"), "output": out, **pic}))
     except Exception:
         pass
 
@@ -329,7 +342,7 @@ def test_input():
     px, py = si.to_screen(d, cx, cy, view, real, tools.grab_geometry.get('box'))
     if pos:
         off = max(abs(pos[0] - px), abs(pos[1] - py))
-        print(f"pointer is at {pos}, expected about ({px:.0f}, {py:.0f}): {'OK' if off <= 8 else 'OFF BY ' + str(int(off)) + ' px - tell Poyraz/Claude your desktop and this output'}")
+        print(f"pointer is at {pos}, expected about ({px:.0f}, {py:.0f}): {'OK' if off <= 8 else 'OFF BY ' + str(int(off)) + ' px - please open an issue with your desktop and this output'}")
     else:
         print("This desktop cannot tell the pointer position: look at the screen, the pointer should be in the middle.")
     return 0

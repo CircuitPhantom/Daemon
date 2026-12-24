@@ -1,0 +1,33 @@
+# Daemon's own Linux workspace on the server (see workspace.py, docs/workspace.md).
+# Built by: python workspace_setup.py      (podman build -t daemon-workspace -f workspace/Containerfile workspace)
+# Debian 12: the release Playwright's --with-deps knows best
+FROM docker.io/library/debian:bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright \
+    PATH=/opt/venv/bin:$PATH \
+    PYTHONUNBUFFERED=1 \
+    LANG=C.UTF-8
+
+# Tools the model can use with ws_run: Python, Node, media, documents, the usual command line
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        python3 python3-venv python3-pip nodejs npm git curl wget ca-certificates jq unzip zip xz-utils libatomic1 \
+        ffmpeg imagemagick pandoc poppler-utils sqlite3 procps less nano file tini \
+        fonts-dejavu-core fonts-liberation fonts-noto-color-emoji \
+    && rm -rf /var/lib/apt/lists/*
+
+# Python packages for data work, and Playwright with its Chromium (the browser tool)
+RUN python3 -m venv /opt/venv \
+    && pip install --no-cache-dir playwright requests beautifulsoup4 lxml pandas numpy matplotlib openpyxl pillow \
+        python-docx pypdf \
+    && playwright install --with-deps chromium \
+    && rm -rf /var/lib/apt/lists/* \
+    && chmod -R a+rX /opt/ms-playwright /opt/venv
+
+COPY browserd.py /opt/browserd.py
+
+WORKDIR /work
+EXPOSE 8765
+# tini reaps the processes ws_run leaves behind; browserd keeps the container running
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["python3", "/opt/browserd.py"]

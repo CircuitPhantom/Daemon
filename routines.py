@@ -1,5 +1,5 @@
 """Things Daemon does on its own, quietly, without a task: the watchdog (Signal alert when something is wrong),
-the weekly memory check, and the extras in the morning plan.
+the weekly memory check, the evening summary, and the extras in the morning plan.
 
 Settings: config.yaml -> care (Settings > Automation in the dashboard). The state (what was alerted when, the last memory
 check) is kept in care_state.json next to config.yaml (override: DAEMON_CARE_STATE).
@@ -14,9 +14,13 @@ import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import learn
 import model_config
+import promises
+import semsearch
 
 OLD_DAYS = 180
+CALL_AFTER = 600                     # seconds an alert may wait for Signal before the phone rings
 SIMILAR = 0.6                        # share of words two memories have in common before they count as "similar"
 _lock = threading.RLock()
 
@@ -48,6 +52,14 @@ def _send(text):
         return False, str(e)
 
 
+def _ring(text):
+    """The other way to reach you when Signal does not work (notify.twilio_fallback)."""
+    import twilio_call
+    if not model_config.notify.get("twilio_fallback") or not twilio_call.configured():
+        return False, "Signal does not work and phone calls are not set up"
+    return twilio_call.place_call("Daemon has a problem. " + text)
+
+
 # ── the watchdog ──
 def watch_once(now=None):
     """One look at everything. Sends an alert for each new or long-standing problem and a note when one is solved.
@@ -64,6 +76,8 @@ def watch_once(now=None):
             o = open_.setdefault(key, {"since": now, "alerted": 0})
             if not o["alerted"] or now - o["alerted"] >= care["alert_repeat_hours"] * 3600:
                 ok, info = _send("⚠️ Daemon: " + c["text"])
+                if not ok and now - o["since"] >= CALL_AFTER:       # no way to write to you for a while: the phone rings
+                    ok, info = _ring(c["text"])
                 if ok:
                     o["alerted"] = now
                     sent.append(c["text"])
@@ -178,6 +192,90 @@ def briefing_extras(day):
     return "\n".join(parts), len(parts) > (1 if w else 0)      # (text, is there more than the weather)
 
 
+# ── the evening ──
+def evening_facts(now):
+    """(facts for the model, the lines of tomorrow, is there anything at all)"""
+    import agenda
+    import chats
+    import conversation as conv
+    import home
+    import jobs
+    import scheduler
+    tz, day, parts = scheduler.get_tz(), now.date(), []
+    start = datetime(day.year, day.month, day.day, tzinfo=now.tzinfo).timestamp()
+    clock = lambda t: datetime.fromtimestamp(t, tz).strftime("%H:%M")
+
+    def part(name, title, fn):
+        try:
+            rows = fn()
+        except Exception as e:
+            print(f"[care] {name} for the evening: {type(e).__name__}: {e}")
+            rows = []
+        if rows:
+            parts.append(title + "\n" + "\n".join("- " + r for r in rows[:10]))
+        return rows
+
+    def events(d):
+        return [("all day" if not e["start"] else e["start"] + (f" to {e['end']}" if e["end"] else "")) + ": " + e["title"] + (f" (note: {e['notes'][:120]})" if e.get("notes") else "")
+                for e in agenda.store.between(d.isoformat(), d.isoformat())]
+
+    def due(d):
+        return [f"{clock(r['due'])}: {r['text']} (reminder)" for r in conv.rem.list_items() if not r.get("said") and datetime.fromtimestamp(r["due"], tz).date() == d]
+    today = part("events", "In the calendar today (it is not known how it went):", lambda: events(day))
+    today += part("work", "What Daemon did today:", lambda: [f"{x['text']}: {'done' if x['ok'] else 'failed'}" for x in home._done(now) if x["at"] >= start and x.get("status") not in ("running", "queued")])
+    today += part("chats", "What they talked to Daemon about today:", lambda: [c["title"] for c in chats.listing(30) if c["updated"] >= start and c["turns"] and not c["task"]])
+    today += part("open", "Still open:", lambda: [r["text"] for r in conv.rem.open()] + [p["what"] + " (they said they would do it)" for p in promises.items() if p["day"] <= day.isoformat()])
+    late = part("tonight", "Still to come tonight:", lambda: [x for x in due(day) if x[:5] > now.strftime("%H:%M")])
+    morning = day + timedelta(days=1)
+    lines = []
+    lines += part("tomorrow", f"Tomorrow, {morning.strftime('%A')}:", lambda: events(morning) + due(morning) + [p["what"] + " (they said they would do it)" for p in promises.items() if p["day"] == morning.isoformat()])
+    return "\n\n".join(parts), lines, bool(today or late or lines)
+
+
+def evening_once(now=None, manual=False):
+    """The evening summary, when it is due. Returns the text sent, or ''."""
+    care = model_config.care
+    if not (care["evening"] or manual):
+        return ""
+    import scheduler
+    import spoken
+    import twilio_call
+    now = now or datetime.now(scheduler.get_tz())
+    if not manual:
+        hh, mm = (int(x) for x in care["evening_time"].split(":"))
+        due = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        with _lock:
+            st = _load()
+            e = st.get("evening") if isinstance(st.get("evening"), dict) else {}
+            if e.get("day") == now.date().isoformat() and (e.get("done") or now.timestamp() - e.get("try", 0) < 600):
+                return ""
+            if not due <= now < due + timedelta(hours=2):
+                return ""
+            st["evening"] = {"day": now.date().isoformat(), "try": now.timestamp(), "done": False}
+            _save(st)
+    facts, tomorrow, anything = evening_facts(now)
+    text = ""
+    ok = True
+    if anything:
+        plain = ("Tomorrow: " + "; ".join(tomorrow[:5]) + ".") if tomorrow else "Nothing is planned for tomorrow."
+        say = spoken.write("evening", facts, plain)
+        text = "🌙 " + say + ("\n\nTomorrow:\n" + "\n".join("• " + x for x in tomorrow[:10]) if tomorrow and say != plain else "")
+        ok, info = _send(text)
+        if not ok:
+            print("[care] evening summary not sent:", info)
+        if care["evening_call"] and twilio_call.configured():
+            rang, info = twilio_call.place_talk_call(say, f"Your summary of the evening, which you just told me: {facts[:900]}")
+            ok = ok or rang
+            if not rang:
+                print("[care] evening call failed:", info)
+    if ok and not manual:
+        with _lock:
+            st = _load()
+            st["evening"] = {"day": now.date().isoformat(), "try": now.timestamp(), "done": True}
+            _save(st)
+    return text if ok else ""
+
+
 # ── the loop ──
 class Care:
     def __init__(self):
@@ -206,6 +304,10 @@ class Care:
                     self._last_watch = time.time()
                     watch_once()
                 review_once()
+                evening_once()
+                learn.tick()
+                semsearch.tick()
+                promises.tick()
             except Exception as e:
                 print("[care] failed:", type(e).__name__, e)
             self._stop.wait(30)

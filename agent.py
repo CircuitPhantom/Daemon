@@ -8,11 +8,38 @@ import tools
 import toolguard
 
 NUDGE = "Briefly tell me the result in one or two short sentences."
-TOOL_TIMEOUT = 90       # seconds; a tool that takes longer is abandoned so the model can still answer
+TOOL_TIMEOUT = None     # seconds a tool may take before it is abandoned; None = limits.tool_timeout in config.yaml
+
+
+def _limits():
+    try:
+        import model_config
+        return model_config.limits
+    except Exception:
+        return {}
+
+
+def _tool_timeout(fn, args):
+    t = TOOL_TIMEOUT or int(_limits().get("tool_timeout", 90))
+    if getattr(fn, "__name__", "").startswith(("make_tool", "my_")):      # Daemon's own tools stop by themselves after 60 s
+        t = max(t, 100)
+    if getattr(fn, "__name__", "") == "ws_run":                  # a long workspace command has its own time limit
+        try:
+            s = int((args or {}).get("seconds") or 0)
+        except (TypeError, ValueError, AttributeError):
+            s = 0
+        if not s:
+            try:
+                import model_config
+                s = int(model_config.workspace_cfg.get("cmd_timeout", 60))
+            except Exception:
+                s = 60
+        t = max(t, min(s, 600) + 45)
+    return t
 
 
 def call_tool(fn, args):
-    """Runs a tool in a helper thread. Never raises, never blocks longer than TOOL_TIMEOUT.
+    """Runs a tool in a helper thread. Never raises, never blocks longer than the tool time limit.
 
     The thread gets a copy of the caller's context (contextvars), so a tool knows which turn it belongs to
     (where it came from, whether it may ask for approval...).
@@ -28,17 +55,52 @@ def call_tool(fn, args):
 
     t = threading.Thread(target=work, daemon=True, name=f"tool-{getattr(fn, '__name__', 'fn')}")
     t.start()
-    t.join(TOOL_TIMEOUT)
+    limit = _tool_timeout(fn, args)
+    try:
+        cancel = (toolguard.current.get() or {}).get("cancel")
+    except Exception:
+        cancel = None
+    if cancel is None:
+        t.join(limit)
+    else:
+        end = time.monotonic() + limit
+        while t.is_alive() and time.monotonic() < end:
+            t.join(0.2)
+            if t.is_alive() and cancel.is_set():
+                return "Stopped by the user (the tool may still finish in the background)."
     if t.is_alive():
-        return f"Error: the tool did not finish within {TOOL_TIMEOUT} s and was abandoned"
+        return f"Error: the tool did not finish within {limit} s and was abandoned"
     return box["out"]
 
 
 def _show_shots(messages, shots):
     """Pictures a tool made (screenshots) go to the model as a user message right after the tool results."""
     if shots:
-        messages.append({"role": "user", "content": "(The screenshot from the tool above.)", "images": list(shots)})
+        messages.append({"role": "user", "content": "(The screenshot from the tool above.)", "images": list(shots), "shot": True})
         shots.clear()
+
+
+KEEP_PAGES, KEEP_SHOTS = 2, 2            # in one turn: website states and screenshots the model still sees in full
+OLD_PAGE = 300
+
+
+def _forget_old_pages(messages, start):
+    """In a long turn every request sends all earlier results again. Only the newest website states and screenshots matter
+    (the numbers of the elements change after every action), so the older ones of this turn are shortened."""
+    pages = pics = 0
+    for m in reversed(messages[start:]):
+        if not isinstance(m, dict):
+            continue
+        if m.get("role") == "tool" and m.get("tool_name") == "browser":
+            pages += 1
+            c = m.get("content") or ""
+            if pages > KEEP_PAGES and len(c) > OLD_PAGE + 40:
+                m["content"] = c[:OLD_PAGE].rstrip() + "\n[an older page state, shortened]"
+        elif m.get("shot") and m.get("images"):
+            pics += 1
+            if pics > KEEP_SHOTS:
+                m.pop("images")
+                m["content"] = "(an older screenshot, no longer shown)"
 
 
 def summarize(client, model, messages):
@@ -61,19 +123,25 @@ def _computer_turn():
     return bool(ctx and (ctx.get("computer_seen") or "computer" in ctx.get("grants", ())))
 
 
-def _limit(max_turns):
-    """Model rounds for this turn: more while the model is working the mouse and keyboard (one round per action)."""
+def _limit(max_turns, browsed=False):
+    """Model rounds for this turn (limits.max_rounds unless the caller gives its own): more while the model is working the
+    mouse and keyboard, or a website (one round per action)."""
+    n = max_turns or int(_limits().get("max_rounds", 6))
+    if browsed:
+        n = max(n, int(_limits().get("browser_rounds", 30)))
     if _computer_turn():
         cfg = tools._hook("computer_cfg")() if tools._hook("computer_cfg") else {"max_actions": 30}
-        return max(max_turns, int(cfg.get("max_actions", 30)) + 8)
-    return max_turns
+        n = max(n, int(cfg.get("max_actions", 30)) + 8)
+    return n
 
 
 def _out_cap(name):
-    return 10000 if name == "computer" else 4000          # the computer tool's key binding list is long
+    cap = int(_limits().get("tool_output", 4000))
+    # the computer tool's key binding list is long, and a website state must keep its numbered elements to the end
+    return max(cap, {"computer": 10000, "browser": 7000}.get(name, 0))
 
 
-def run(client, model, think, tool_fns, messages, max_turns=6, timeout=None, extra_tools=()):
+def run(client, model, think, tool_fns, messages, max_turns=None, timeout=None, extra_tools=()):
     """Runs the model until it stops calling tools. Mutates `messages`.
 
     Only functions listed in `tool_fns` can be executed, even if the model asks for another one.
@@ -89,9 +157,10 @@ def run(client, model, think, tool_fns, messages, max_turns=6, timeout=None, ext
     shots = []
     tools.shots.set(shots)
 
-    rounds = 0
-    while rounds < _limit(max_turns):
+    rounds, browsed, first = 0, False, len(messages)
+    while rounds < _limit(max_turns, browsed):
         rounds += 1
+        _forget_old_pages(messages, first)
         if deadline and time.monotonic() > deadline:
             raise TimeoutError(f"exceeded the {timeout} s limit")
         res = client.chat(model=model, messages=messages, tools=offered or None, think=think)
@@ -115,6 +184,7 @@ def run(client, model, think, tool_fns, messages, max_turns=6, timeout=None, ext
                 toolguard.record(name, args, out, "not enabled", 0)
             else:
                 out = toolguard.run(name, fn, args, call_tool)
+            browsed = browsed or name == "browser"
             print(f"[tool] {name}({args}) -> {str(out)[:200]}")
             used.append({"name": name, "args": args, "output": str(out)[:1500]})
             messages.append({"role": "tool", "content": str(out)[:_out_cap(name)], "tool_name": name})
@@ -125,11 +195,13 @@ def run(client, model, think, tool_fns, messages, max_turns=6, timeout=None, ext
 
 
 def run_stream(client, model, think, tool_fns, messages, on_event, cancel=None,
-               max_turns=6, extra_tools=()):
+               max_turns=None, extra_tools=(), early=None):
     """Streaming version of run(): calls on_event(kind, data) while the model writes.
 
-    kinds: "thinking" (text piece), "delta" (reply text piece), "tool" (dict with name/args/output),
+    kinds: "thinking" (text piece), "delta" (reply text piece), "tool_start" (its name, right before it runs),
+           "tool" (dict with name/args/output),
            "reset" (the text streamed so far was a preamble before tool calls; the reply starts again).
+    early: an answer that is already being written for exactly these messages (early.py), used as the first request.
     Stops early when `cancel` (threading.Event) is set. Mutates `messages`. Returns (reply, thinking, used).
     """
     allowed = {n: fn for n, fn in tools.available_functions.items() if fn in tool_fns}
@@ -140,11 +212,14 @@ def run_stream(client, model, think, tool_fns, messages, on_event, cancel=None,
     shots = []
     tools.shots.set(shots)
 
-    rounds = 0
-    while rounds < _limit(max_turns):
+    rounds, browsed, first = 0, False, len(messages)
+    while rounds < _limit(max_turns, browsed):
         rounds += 1
+        _forget_old_pages(messages, first)
         content, thinking, calls = "", "", []
-        stream = client.chat(model=model, messages=messages, tools=offered or None, stream=True, think=think)
+        def ask():
+            return client.chat(model=model, messages=messages, tools=offered or None, stream=True, think=think)
+        stream = early.stream(ask) if early is not None and rounds == 1 else ask()
         for chunk in stream:
             if cancel is not None and cancel.is_set():
                 break
@@ -176,19 +251,28 @@ def run_stream(client, model, think, tool_fns, messages, on_event, cancel=None,
                     on_event("delta", reply)
             return reply, thinking_all, used
 
-        if content.strip():
-            on_event("reset", None)                     # text before tool calls is not the answer
+        before = content.strip()
+        if before:
+            on_event("reset", None)                     # text before tool calls is not the answer (the page keeps it above the tools)
         for call in calls:
             name = call.function.name
             args = call.function.arguments
             fn = allowed.get(name)
+            on_event("tool_start", name)
             if fn is None:
                 out = f"Tool '{name}' is not enabled."
                 toolguard.record(name, args, out, "not enabled", 0)
             else:
                 out = toolguard.run(name, fn, args, call_tool, cancel)
+            browsed = browsed or name == "browser"
             print(f"[tool] {name}({args}) -> {str(out)[:200]}")
             item = {"name": name, "args": args, "output": str(out)[:1500]}
+            undo = (toolguard.current.get() or {}).pop("undo", "")
+            if undo:
+                item["undo"] = undo
+            if before:
+                item["before"] = before[:2000]          # what the model said before these tool calls (shown, saved with the chat)
+                before = ""
             used.append(item)
             on_event("tool", item)
             messages.append({"role": "tool", "content": str(out)[:_out_cap(name)], "tool_name": name})

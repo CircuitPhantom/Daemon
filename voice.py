@@ -60,25 +60,62 @@ def voice_block():
                 "answers and tool results.")
         b += (" Your voice acts out effects written in square brackets. " +
               " ".join(f"{k}: " + ", ".join(f"[{t}]" for t in v) + "." for k, v in VOICE_TAG_GROUPS.items()) + " " + freq +
-              " Put the tag right where the effect should happen, inside the text, never explain it, and never write one that is "
-              "not in the list. Examples: \"Ha, that is a good one. [laughing] Okay, so here is what I would do.\", "
-              "\"[sighing] Yeah, that sounds exhausting.\", \"Hmm, [pause] let me think about it.\", "
-              "\"[whispering] Between us, that is a bad idea.\"")
+              " Put a tag right before the words it colours, or right after them for a reaction ([sighs], [chuckles]). A tone "
+              "carries on until the next tag, so tag only where the delivery changes, and one tag per phrase. Two qualities can "
+              "share one bracket: [warm, amused]. Never explain a tag, never use sound effects, and use only words from the list. "
+              "Examples: \"Ha, that is a good one. [chuckles] Okay, so here is what I would do.\", "
+              "\"[sympathetic] Oh no, the screen too? [sighs] That is rough.\", \"[thoughtful] Hmm, [short pause] let me think.\", "
+              "\"[whispering] Between us, that is a bad idea.\", \"[excited] Wait, you got the sponsor? That is huge!\"")
     return b
 
 
-# Voice effects the model may write in square brackets. ElevenLabs acts them out (v3 style models); every other voice drops them.
-VOICE_TAG_GROUPS = {          # the effects Eleven v3 documents; add more here and they work everywhere (prompt, cleaning, display)
-    "Emotion": ("weak", "angry", "bored", "menacing", "playful", "tired", "excited"),
-    "Vocalizations": ("clears throat", "coughing", "chuckling", "sighing", "sniffling", "yawning", "laughing", "sharp exhale",
-                      "scoffing", "humming", "panting", "gasping"),
-    "Delivery": ("whispering", "singing", "slowly", "softly", "pause", "voice breaking"),
+# Voice effects the model may write in square brackets. ElevenLabs acts them out (Eleven v3 and v4 models); every other
+# voice drops them. Add more here and they work everywhere (prompt, cleaning, display).
+# VOICE_TAG_GROUPS is what the model is shown: a palette for a conversational assistant. ALL_TAGS is everything that is
+# kept when the model writes it (Eleven v4's documented vocabulary and the older v3 effects). Sound effects ([footsteps],
+# [applause]...) are left out on purpose: they are dropped.
+VOICE_TAG_GROUPS = {
+    "Emotion": ("excited", "playful", "amazed", "proud", "curious", "thoughtful", "warm", "amused", "sarcastic",
+                "mischievously", "sympathetic", "reassuring", "annoyed", "sad", "nervous", "confused", "tired", "surprised"),
+    "Delivery": ("whispering", "softly", "quietly", "cheerfully", "warmly", "cautiously", "deadpan", "excitedly"),
+    "Pacing": ("slowly", "rushed", "drawn out", "short pause", "pause", "long pause"),
+    "Reactions": ("laughs", "chuckles", "soft chuckle", "giggles", "nervous laugh", "sighs", "exhales", "inhales deeply",
+                  "gasps", "clears throat", "groaning", "yawning", "snorts", "gulps"),
 }
-VOICE_TAGS = tuple(t for g in VOICE_TAG_GROUPS.values() for t in g)
-_KNOWN_RE = re.compile(r"\[(?:" + "|".join(re.escape(t) for t in VOICE_TAGS) + r")\]", re.I)
-# any invented effect such as [smiles] or [warm laugh] (a few lowercase words, not a markdown link) is dropped as well
-_TAG_RE = re.compile(r"[ \t]*\[[A-Za-z][A-Za-z' -]{1,30}\](?!\()")
+ALL_TAGS = {t for g in VOICE_TAG_GROUPS.values() for t in g} | {
+    # Eleven v4 emotions, by family
+    "powerful", "optimistic", "startled", "ecstatic", "delighted", "elated", "triumphant", "mad", "aggressive", "bitter",
+    "critical", "repelled", "dismissive", "disgusted", "anxious", "stressed", "scared", "threatened", "vulnerable", "busy",
+    "jittery", "frazzled", "uncertain", "bored", "distant", "despair", "let down", "peaceful", "content", "trusting",
+    "hopeful", "intrigued", "smug", "puzzled", "quizzically", "happy", "angry", "appalled", "impressed", "alarmed",
+    "sheepishly", "desperately", "panicking", "questioning", "dramatically", "curiously", "disbelief", "cute",
+    "measured", "casual", "calm",
+    # delivery and volume
+    "whispers", "whisper", "shouts", "shouting", "hushed", "barely audible", "booming", "low, threatening", "stuttering",
+    "muttering", "under his breath", "under her breath", "lower, thoughtful", "quietly curious",
+    # pacing
+    "snappy", "speedy", "slightly pause", "pauses", "brief pause",
+    # human reactions
+    "laughing", "laughs harder", "starts laughing", "laughing hysterically", "cracking up", "stifling laughter", "giggling",
+    "wheezing", "sighing", "frustrated sigh", "exhales sharply", "crying", "starts crying", "swallows", "gulp", "happy gasp",
+    # the older Eleven v3 effects (still work on v4)
+    "weak", "menacing", "clears throat", "coughing", "chuckling", "sniffling", "sharp exhale", "scoffing", "panting",
+    "gasping", "singing", "voice breaking",
+}
+VOICE_TAGS = tuple(sorted(ALL_TAGS))
+# a tag: a few words, commas allowed for stacking ([whispering, playful]); not a markdown link
+_TAG_RE = re.compile(r"[ \t]*\[[A-Za-z][A-Za-z' ,-]{1,48}\](?!\()")
 TAG_RE = _TAG_RE
+
+
+def known_tag(tag):
+    """[whispering] or a stack of known qualities such as [warm, amused] (accents too: [British accent])."""
+    inner = tag.strip().strip("[]").strip().lower()
+    if inner in ALL_TAGS:
+        return True
+    parts = [p.strip() for p in inner.split(",") if p.strip()]
+    return bool(parts) and len(parts) <= 3 and all(p in ALL_TAGS or re.fullmatch(r"(?:strong |slight )?[a-z]+ accent", p)
+                                                   for p in parts)
 
 
 def strip_tags(t):
@@ -89,7 +126,7 @@ def strip_tags(t):
 def voice_tags_on():
     """True when the first voice in line is ElevenLabs with a model that can act the effects out."""
     c = model_config.elevenlabs
-    if not (c["audio_tags"] or "v3" in c["model"].lower()):
+    if not (c["audio_tags"] or re.search(r"v[34]", c["model"].lower())):
         return False
     if model_config.edge_tts["primary"] and edge_voice.state()[0]:
         return False
@@ -102,8 +139,8 @@ def clean_for_tts(t: str, tags=None) -> str:
     if keep:
         def mark(m):
             tag = m.group(0).strip().lower()
-            if not _KNOWN_RE.fullmatch(tag):
-                return " "                                   # an effect the voice does not know: drop it
+            if not known_tag(tag):
+                return " "                                   # an effect the voice does not know (or a sound effect): drop it
             marks.append(tag)
             return f" TAGMARK{len(marks) - 1}X "
         t = _TAG_RE.sub(mark, t)
@@ -260,6 +297,27 @@ def tts_wav(synth, text, max_chunks=8):
     return buf.getvalue()
 
 
+def whispered(text):
+    """The text with the whispering effect in front, for a voice that can act it out (each piece is spoken on its own, so
+    each one needs it)."""
+    if not voice_tags_on() or any("whisper" in t.lower() or "hushed" in t.lower() for t in _TAG_RE.findall(text)):
+        return text
+    return "[whispering] " + text
+
+
+def quieter(wav, gain=0.5):
+    """The same WAV (PCM16) at half the loudness."""
+    with wave.open(io.BytesIO(wav), "rb") as w:
+        params, raw = w.getparams(), w.readframes(w.getnframes())
+    if params.sampwidth != 2:
+        return wav
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setparams(params)
+        w.writeframes((np.frombuffer(raw, dtype="<i2") * gain).astype("<i2").tobytes())
+    return out.getvalue()
+
+
 def transcribe(audio, prompt=None, lang=""):
     """Speech to text on a float32 16 kHz array: the cloud if stt_cloud is on, else (or if it fails) the local Whisper.
     Shared by the web UI, the phone calls and the wake word listener."""
@@ -267,7 +325,7 @@ def transcribe(audio, prompt=None, lang=""):
     if cloud_stt.usable():
         try:
             text = cloud_stt.transcribe(audio, prompt, lang)
-            print(f"[timing] speech-to-text (cloud {model_config.stt_cloud['model']}): {len(audio) / 16000:.1f} s of audio took {time.time() - t0:.1f} s")
+            print(f"[timing] speech-to-text (cloud {cloud_stt.last_used[0]}): {len(audio) / 16000:.1f} s of audio took {time.time() - t0:.1f} s")
             return text
         except Exception:
             pass                                     # cloud_stt already printed why; use the local Whisper

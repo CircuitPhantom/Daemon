@@ -10,6 +10,7 @@ Turn it on with `python satellite_setup.py` (writes satellite.enabled and a toke
 If the laptop is off, those tools answer "laptop is offline" and everything else keeps working.
 """
 import asyncio
+import base64
 import concurrent.futures
 import hmac
 import itertools
@@ -58,7 +59,12 @@ class Hub:
                 "since": self.since, "remote_tools": list(model_config.satellite["tools"])}
 
     # ── used by the model's tools (worker threads) ──
-    def call(self, name, args, timeout=CALL_TIMEOUT):
+    def call_data(self, name, args, timeout=CALL_TIMEOUT):
+        """Like call(), for tools that answer with text and bytes (hands.py: a picture). -> (text, bytes)"""
+        out = self.call(name, args, timeout, True)
+        return out if isinstance(out, tuple) else (out, b"")
+
+    def call(self, name, args, timeout=CALL_TIMEOUT, data=False):
         ws, loop = self.ws, self.loop
         if ws is None or loop is None:
             return "Error: the laptop is offline (start daemon-agent.py on it)"
@@ -68,7 +74,8 @@ class Hub:
             self.pending[cid] = fut
         try:
             asyncio.run_coroutine_threadsafe(ws.send_json({"type": "call", "id": cid, "tool": name, "args": args}), loop)
-            return fut.result(timeout)
+            out = fut.result(timeout)
+            return out[0] if isinstance(out, tuple) and not data else out
         except concurrent.futures.TimeoutError:
             return f"Error: the laptop did not answer within {timeout} s"
         except Exception as e:
@@ -103,7 +110,8 @@ class Hub:
                     with self.lock:
                         fut = self.pending.get(msg.get("id"))
                     if fut and not fut.done():
-                        fut.set_result(str(msg.get("output", ""))[:12000])
+                        out = str(msg.get("output", ""))
+                        fut.set_result((out[:60000], base64.b64decode(msg.get("data") or "")) if "data" in msg else out[:12000])
         except Exception:
             pass
         finally:

@@ -11,6 +11,7 @@ import conversation as conv
 import edge_voice
 import elevenlabs_tts
 import llm
+import llm_usage
 import model_config
 import phone_bridge
 import scheduler
@@ -154,7 +155,7 @@ def notify_test():
 @router.post("/api/notify/test-call")
 def notify_test_call():
     if not twilio_call.configured():
-        return {"ok": False, "info": "not configured: set DAEMON_NOTIFY_TWILIO_SID, DAEMON_NOTIFY_TWILIO_TOKEN, DAEMON_NOTIFY_TWILIO_FROM and DAEMON_NOTIFY_TWILIO_TO in .env"}
+        return {"ok": False, "info": "not configured: set notify.twilio_sid, twilio_token, twilio_from in config.yaml"}
     if phone_bridge.available():
         ok, info = twilio_call.place_talk_call("Daemon test call. Say something and I will answer.")
     else:
@@ -175,7 +176,7 @@ def phone_status():
 @router.get("/api/llm")
 def llm_status():
     model_config.reload_if_changed()
-    return llm.status()
+    return {**llm.status(), "cost": llm_usage.summary(), "account": llm_usage.account()}
 
 
 @router.post("/api/llm/test")
@@ -421,7 +422,7 @@ def care_get():
 def care_set(body: dict = Body(...)):
     c = model_config.care
     limits = {"watch_minutes": (1, 1440), "disk_free_percent": (1, 90), "backup_max_hours": (1, 24 * 60),
-              "laptop_grace_minutes": (1, 1440), "alert_repeat_hours": (1, 24 * 14), "memory_review_day": (0, 6)}
+              "laptop_grace_minutes": (1, 1440), "alert_repeat_hours": (1, 24 * 14), "credit_alert_usd": (0, 1000), "daily_spend_usd": (0, 1000), "memory_review_day": (0, 6)}
     with conv.lock:
         for k, v in body.items():
             if k not in c:
@@ -463,4 +464,7 @@ def care_run(body: dict = Body(...)):
     if what == "briefing":
         r = agenda.store.brief(manual=True)
         return {"ok": bool(r["message"]), "info": r["info"]}
-    _bad_request("what must be alert, memory or briefing")
+    if what == "evening":
+        text = routines.evening_once(manual=True)
+        return {"ok": bool(text), "info": "sent" if text else "nothing to tell, or Signal did not take it"}
+    _bad_request("what must be alert, memory, briefing or evening")

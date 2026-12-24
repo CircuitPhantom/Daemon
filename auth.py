@@ -24,8 +24,10 @@ SESSION_SECONDS = 30 * 86400
 MIN_PIN, MAX_PIN = 4, 64
 _lock = threading.Lock()
 _fails = {}                                  # client -> [count, locked_until]
-OPEN_PATHS = {"/api/auth/login", "/api/auth/status", "/api/health", "/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-512.png"}
-TOKEN_PREFIXES = ("/api/sat/", "/ws/satellite")      # the laptop agent: checked with its own token (satellite.py)
+OPEN_PATHS = {"/api/auth/login", "/api/auth/status", "/api/health", "/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-512.png",
+              "/oauth/mcp/callback"}          # comes from another site (no cookie); only a sign-in begun on the dashboard is accepted
+TOKEN_PREFIXES = ("/api/sat/", "/ws/satellite",      # the laptop agent: checked with its own token (satellite.py)
+                  "/hook/")                         # webhooks: every trigger has its own secret in the address (triggers.py)
 
 
 def cfg():
@@ -141,14 +143,14 @@ LOGIN_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Daemon</title>
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}
-body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;background:#0e0e11;color:#e8e8ec;font:14px system-ui,sans-serif;padding:16px}
+body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;background:#1a1c1f;color:#ebecec;font:15px system-ui,sans-serif;padding:16px}
 form{width:100%;max-width:300px;display:flex;flex-direction:column;gap:12px}
-h1{font-size:15px;margin:0 0 4px;font-weight:600}
-input{height:44px;border-radius:8px;border:1px solid #34343c;background:#1a1a20;color:inherit;padding:0 12px;font-size:16px;outline:none}
-input:focus{border-color:#4a7cf3}
-button{height:44px;border-radius:8px;border:0;background:#4a7cf3;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+h1{font-size:28px;margin:0 0 6px;font-weight:600}
+input{height:44px;border-radius:12px;border:1px solid #42484f;background:#272a2f;color:inherit;padding:0 12px;font-size:16px;outline:none}
+input:focus{border-color:#8db3c9}
+button{height:44px;border-radius:12px;border:0;background:#e4e6e7;color:#1a1c1f;font-size:15px;font-weight:600;cursor:pointer}
 button:disabled{opacity:.5}
-#e{color:#f87171;font-size:12px;min-height:16px}
+#e{color:#dd7f74;font-size:14px;min-height:16px}
 </style></head><body>
 <form id="f"><h1>Daemon</h1>
 <input id="p" type="password" placeholder="PIN" autocomplete="current-password" autofocus>

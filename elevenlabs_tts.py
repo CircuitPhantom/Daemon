@@ -199,7 +199,7 @@ def state():
     if not c["enabled"]:
         return False, "off"
     if not c["api_key"]:
-        return False, "no API key (DAEMON_ELEVENLABS_API_KEY in .env)"
+        return False, "no api_key in config.yaml"
     if c["local_only"]:
         return False, "local voice only (switch)"
     with _lock:
@@ -213,19 +213,37 @@ def state():
     return True, "ok"
 
 
+def room(n):
+    """May `n` more characters be spoken (your own limit, the credits of the account)?"""
+    c = _cfg()
+    if c["monthly_chars"] and month_chars() + n > c["monthly_chars"]:
+        return False
+    with _lock:
+        q = _s["quota"]
+    if q and q["limit"] and q["used"] + n * _factor() > q["limit"]:
+        _go_down("quota", "credits used up")
+        return False
+    return True
+
+
+def spoke(n):
+    """`n` characters were spoken: counts them, and what was wrong before is over."""
+    _add_chars(n)
+    with _lock:
+        _s["last_ok"] = time.time()
+        _s["notified"] = False
+        if _s["kind"]:
+            _s.update(kind="", reason="")
+    _quota_async()
+
+
 def speak(text):
     """WAV bytes of `text` from ElevenLabs, or None when the local voice should be used instead."""
     ok, why = state()
     if not ok:
         return None
-    c = _cfg()
     n = len(text)
-    if c["monthly_chars"] and month_chars() + n > c["monthly_chars"]:
-        return None
-    with _lock:
-        q = _s["quota"]
-    if q and q["limit"] and q["used"] + n * _factor() > q["limit"]:
-        _go_down("quota", "credits used up")
+    if not room(n):
         return None
     try:
         try:
@@ -241,13 +259,7 @@ def speak(text):
         kind, reason = _classify(e)
         _go_down(kind, reason)
         return None
-    _add_chars(n)
-    with _lock:
-        _s["last_ok"] = time.time()
-        _s["notified"] = False
-        if _s["kind"]:
-            _s.update(kind="", reason="")
-    _quota_async()
+    spoke(n)
     return data
 
 
@@ -273,7 +285,7 @@ def test(text="Hello, this is a test of the ElevenLabs voice."):
     """Tries once, ignoring the switch and any cooldown. Returns {ok, info}."""
     c = _cfg()
     if not c["api_key"]:
-        return {"ok": False, "info": "set DAEMON_ELEVENLABS_API_KEY in .env"}
+        return {"ok": False, "info": "set elevenlabs.api_key in config.yaml"}
     t0 = time.time()
     try:
         data = _synth(text)

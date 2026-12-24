@@ -20,7 +20,10 @@ from zoneinfo import ZoneInfo
 import yaml
 
 import agent
+import llm
+import mcp_client
 import model_config
+import mytools
 import phone_bridge
 import signal_bot
 import tools
@@ -31,10 +34,10 @@ TASKS_PATH = BASE_DIR / "tasks.yaml"
 RUNS_DIR = BASE_DIR / "runs"
 
 MAX_RUNS = 200            # run files kept on disk
-TASK_TIMEOUT = 300        # seconds, checked between model calls
-MAX_TOOL_TURNS = 6
+STATE_PATH = BASE_DIR / "tasks_state.json"      # when the scheduler was last awake, to catch up on missed tasks
 SUMMARY_CHARS = 400
 FULL_CHARS = 1200
+CALL_AFTER = 120          # seconds Signal may fail before an urgent message becomes a phone call
 NOTIFY_MODES = ("always", "unless_quiet", "off")
 
 RUN_ID_RE = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{4}$")
@@ -233,6 +236,17 @@ def send_message(text):
     return signal_bot.bot.send(text)
 
 
+def urgent(text, say, failed_for=0.0):
+    """For what must reach you (reminders, events, alerts): Signal, and when that has not worked for `failed_for` seconds
+    or more than CALL_AFTER, a phone call (notify.twilio_fallback). `say` is what the call says, or a function that writes it
+    (only asked when it rings). Returns (ok, info)."""
+    ok, info = send_message(text)
+    if ok or failed_for < CALL_AFTER or not model_config.notify.get("twilio_fallback") or not twilio_call.configured():
+        return ok, info
+    rang, cinfo = twilio_call.place_talk_call(say(), text[:300]) if callable(say) else twilio_call.place_call(say)
+    return rang, "phone call" if rang else f"{info}; phone call: {cinfo}"
+
+
 def run_link(run_id):
     base = (model_config.notify.get("base_url") or "").strip().rstrip("/")
     return f"{base}/?run={run_id}" if base else ""
@@ -272,12 +286,18 @@ class Scheduler:
         self._fire = {}                # task id -> minute key of the last trigger
         self._runs = []                # run summaries, newest first
         self._stop = threading.Event()
+        self._last_fire = {}           # task id -> time of the last start (kept in tasks_state.json)
+        self._awake_at = 0.0
 
     # ── lifecycle ──────────────────────────────────
     def start(self):
         RUNS_DIR.mkdir(parents=True, exist_ok=True)
         self._load_tasks()
         self._load_runs()
+        try:
+            self._catch_up()
+        except Exception as e:
+            print("[tasks] could not look for missed tasks:", e)
         threading.Thread(target=self._tick_loop, name="task-tick", daemon=True).start()
         threading.Thread(target=self._worker_loop, name="task-worker", daemon=True).start()
         print(f"[tasks] scheduler started, {len(self._tasks)} task(s), timezone {get_tz()}")
@@ -427,6 +447,49 @@ class Scheduler:
             raise KeyError(run_id)
         return json.loads(p.read_text(encoding="utf-8"))
 
+    # ── missed while the server was off ────────────
+    def _save_awake(self, fired=()):
+        """Remembers that the scheduler is awake now, and when each task last started."""
+        now = time.time()
+        self._awake_at = now
+        for i in fired:
+            self._last_fire[i] = now
+        with self._lock:
+            ids = {t["id"] for t in self._tasks}
+        try:
+            model_config.atomic_write(STATE_PATH, json.dumps(
+                {"awake": now, "fired": {k: v for k, v in self._last_fire.items() if k in ids}}))
+        except Exception as e:
+            print("[tasks] could not save the state:", e)
+
+    def _catch_up(self, now=None):
+        """At start: a task whose time came while the server was off runs once, when it is not too late for it."""
+        try:
+            st = json.loads(STATE_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            st = {}
+        self._last_fire = {k: float(v) for k, v in (st.get("fired") or {}).items() if isinstance(v, (int, float))}
+        tz = get_tz()
+        now = now or datetime.now(tz)
+        hours = model_config.limits["task_catchup_hours"]
+        late = []
+        if hours and isinstance(st.get("awake"), (int, float)):
+            with self._lock:
+                tasks = [(t["id"], t["name"]) for t in self._tasks if t["enabled"]]
+            for i, name in tasks:
+                since = max(st["awake"], self._last_fire.get(i, 0), now.timestamp() - hours * 3600)
+                missed = self._crons[i].next_after(datetime.fromtimestamp(since, tz))
+                if missed is None or missed >= now.replace(second=0, microsecond=0):
+                    continue
+                following = self._crons[i].next_after(now)
+                if following and (following - now).total_seconds() < 3600:
+                    continue                                 # its next run is soon anyway
+                print(f"[tasks] '{name}' was missed at {fmt(missed)} (the server was off): running it now")
+                late.append(i)
+        for i in late:
+            self.trigger(i)
+        self._save_awake(late)
+
     # ── threads ────────────────────────────────────
     def _tick_loop(self):
         while not self._stop.wait(10):
@@ -441,6 +504,8 @@ class Scheduler:
                         self._fire[i] = key
                 for i in due:
                     self.trigger(i)
+                if due or time.time() - self._awake_at > 300:
+                    self._save_awake(due)
             except Exception as e:
                 print("[tasks] scheduler error:", e)
 
@@ -482,7 +547,7 @@ class Scheduler:
         run = {
             "id": started.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(2),
             "task_id": task["id"], "task_name": task["name"], "prompt": task["prompt"],
-            "model": model_config.llm["model"], "think": task["think"], "tools": task["tools"],
+            "model": llm.model_for("tasks"), "think": task["think"], "tools": task["tools"],
             "started": started.isoformat(timespec="seconds"), "when": fmt(started), "manual": manual,
             "status": "ok", "error": "", "reply": "", "thinking": "", "used": [],
             "call": False, "quiet": False, "notified": "", "duration": 0.0,
@@ -496,9 +561,16 @@ class Scheduler:
                 {"role": "system", "content": self._system_prompt(task)},
                 {"role": "user", "content": f"Current time: {started.strftime('%A, %d %B %Y %H:%M')} ({tz}).\n\n{task['prompt']}"},
             ]
-            reply, thinking, used = agent.run(
-                self.client, run["model"], task["think"], fns, messages, MAX_TOOL_TURNS, TASK_TIMEOUT
-            )
+            lim = model_config.limits
+            slow = 3 if {"ws_run", "browser"} & set(task["tools"]) else 1
+            token = llm.kind.set("tasks")
+            try:
+                reply, thinking, used = agent.run(
+                    self.client, run["model"], task["think"], fns, messages, lim["task_rounds"], lim["task_timeout"] * slow,
+                    extra_tools=(mytools.tool_fns() + mcp_client.tool_fns(background=True)) if fns else []
+                )
+            finally:
+                llm.kind.reset(token)
             run["call"] = bool(CALL_RE.search(reply))
             run["quiet"] = bool(QUIET_RE.search(reply))
             run["reply"] = QUIET_RE.sub("", CALL_RE.sub("", reply)).strip()

@@ -7,10 +7,19 @@ Settings live in config.yaml (keep the file private, it holds the key):
     api_key: "gsk_..."
     model: llama-3.3-70b-versatile
     timeout: 60                               # seconds to wait for the cloud
+    fallback_models: ""                       # comma separated: tried when the model is overloaded, limited or down
+    voice_model: ""                           # own models for spoken turns / background jobs / scheduled tasks / summaries of
+    jobs_model: ""                            # long chats (empty = model). On OpenRouter "name:nitro" picks the fastest provider
+    tasks_model: ""
+    summary_model: ""
+    vision_model: ""                          # used for a request with pictures when the model cannot look at them
+    retries: 2                                # how often a request is repeated after an overload or a lost connection
 
 `client` in conversation.py is a Client: agent.py calls chat() on it. There is no local model: when the cloud fails, the error
-is shown (and a key or quota problem is also sent to you on Signal once).
+is shown (and a key or quota problem is also sent to you on Signal once). What the answers cost: llm_usage.py.
 """
+import contextvars
+import http.client
 import inspect
 import json
 import re
@@ -20,9 +29,13 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlparse
 
+import llm_usage
 import model_config
 
 _lock = threading.RLock()
+kind = contextvars.ContextVar("daemon_llm_kind", default="chat")      # chat | voice | jobs | tasks | summary (for the cost list)
+RETRY = {408, 409, 429, 500, 502, 503, 504, 520, 522, 524, 529}       # worth another try: overloaded, limited, a provider that is down
+CUT_NOTE = "\n\n(The connection to the model was lost here.)"
 _s = {"notified": False, "last_ok": 0.0, "last_error": "", "last_error_at": 0.0}
 
 
@@ -44,6 +57,28 @@ class LLMError(Exception):
 
 def _cfg():
     return model_config.llm
+
+
+def model_for(what="chat"):
+    """The model for a kind of work: llm.voice_model, jobs_model, tasks_model, summary_model, or llm.model."""
+    c = _cfg()
+    return str(c.get(f"{what}_model") or "") or c["model"]
+
+
+def fallbacks(model):
+    return [m for m in dict.fromkeys(x.strip() for x in str(_cfg().get("fallback_models") or "").split(",")) if m and m != model]
+
+
+class CutOff(Exception):
+    """The stream ended before the model was done."""
+
+
+def _transient(e):
+    if isinstance(e, LLMError):
+        return e.status in RETRY and not any(w in (e.code + " " + e.message).lower() for w in ("per day", "tpd", "rpd", "daily", "quota"))
+    if isinstance(e, TimeoutError) or "timed out" in str(e).lower():
+        return False                                         # waited llm.timeout already
+    return isinstance(e, (OSError, CutOff, http.client.HTTPException))
 
 
 # ───────────────────────── tools as JSON schema ─────────────────────────
@@ -74,6 +109,8 @@ def _short(t, n):
 
 def tool_schema(fn, compact=True):
     """OpenAI-style tool definition from a python function (type hints + the "Args:" part of its docstring)."""
+    if getattr(fn, "schema", None):                         # an MCP tool brings its own
+        return fn.schema
     desc, args = _doc(fn)
     props, required = {}, []
     for name, p in inspect.signature(fn).parameters.items():
@@ -179,6 +216,24 @@ def without_images(messages):
     return out
 
 
+class WholeChars:
+    """Some services cut an emoji in half between two pieces of a stream. The halves are joined again; one that stays alone
+    becomes a replacement mark (it could not be sent or saved)."""
+
+    def __init__(self):
+        self.half = ""
+
+    def feed(self, text):
+        text, self.half = self.half + text, ""
+        if text and "\ud800" <= text[-1] <= "\udbff":
+            text, self.half = text[:-1], text[-1]
+        return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
+    def flush(self):
+        half, self.half = self.half, ""
+        return "\ufffd" if half else ""
+
+
 class ThinkSplit:
     """Splits <think>...</think> out of streamed text (some models write their reasoning inline)."""
     def __init__(self):
@@ -263,10 +318,13 @@ class OpenAIClient:
             raise LLMError(e.code, code, msg, ra) from None
 
     def chat(self, model, messages, tools=None, stream=False, **_ignored):
-        c = _cfg()
-        body = {"model": c["model"], "messages": to_openai_messages(messages, _is_google()), "stream": bool(stream)}
+        model = model or _cfg()["model"]
+        body = {"model": model, "messages": to_openai_messages(messages, _is_google()), "stream": bool(stream)}
         if tools:
             body["tools"] = [tool_schema(f) for f in tools]
+        more = fallbacks(model)
+        if more and llm_usage.is_openrouter():                 # OpenRouter goes on to the next one by itself
+            body["models"] = [model] + more
         for attempt in (1, 2):
             try:
                 resp = self._request("/chat/completions", body, stream)
@@ -275,19 +333,32 @@ class OpenAIClient:
                 if e.code == "tool_use_failed" and attempt == 1:       # the model wrote a broken tool call: ask again once
                     continue
                 raise
-        return self._stream(resp, _ignored.get("think")) if stream else self._whole(resp, _ignored.get("think"))
+        return self._stream(resp, _ignored.get("think"), model) if stream else self._whole(resp, _ignored.get("think"), model)
 
-    def _whole(self, resp, think):
+    @staticmethod
+    def _account(asked, d, usage):
+        got = d.get("model") if isinstance(d, dict) else ""
+        if got and llm_usage.is_openrouter() and fallbacks(asked) and got in fallbacks(asked):
+            print(f"[llm] {asked} did not answer: {got} did")
+        if usage:
+            llm_usage.add(kind.get(), got or asked, usage)
+
+    def _whole(self, resp, think, asked=""):
         with resp:
             d = json.loads(resp.read())
+        if not d.get("choices") and d.get("error"):             # OpenRouter: a provider error with status 200
+            err = d["error"] if isinstance(d["error"], dict) else {"message": d["error"]}
+            raise LLMError(_status(err.get("code")), "provider", str(err.get("message"))[:300])
+        self._account(asked, d, d.get("usage"))
         m = d["choices"][0]["message"]
         content, thinking = ThinkSplit().feed(m.get("content") or "")
         reasoning = m.get("reasoning") or m.get("reasoning_content") or ""
         return _msg(content.strip() if not _calls(m.get("tool_calls")) else content, thinking or (reasoning if think else ""),
                     _calls(m.get("tool_calls")) or None)
 
-    def _stream(self, resp, think):
-        split, acc = ThinkSplit(), {}
+    def _stream(self, resp, think, asked=""):
+        split, acc, ended, last, usage = ThinkSplit(), {}, False, {}, None
+        said, thought = WholeChars(), WholeChars()
         try:
             for raw in resp:
                 line = raw.decode("utf-8", "replace").strip()
@@ -295,16 +366,22 @@ class OpenAIClient:
                     continue
                 data = line[5:].strip()
                 if data == "[DONE]":
+                    ended = True
                     break
                 try:
                     ch = json.loads(data)
                 except ValueError:
                     continue
                 if ch.get("error"):
-                    raise LLMError(500, "stream", str(ch["error"])[:200])
+                    err = ch["error"] if isinstance(ch["error"], dict) else {"message": ch["error"]}
+                    raise LLMError(_status(err.get("code")), "stream", str(err.get("message") or err)[:200])
+                last = ch
+                usage = ch.get("usage") or usage
+                if (ch.get("choices") or [{}])[0].get("finish_reason"):
+                    ended = True
                 delta = (ch.get("choices") or [{}])[0].get("delta") or {}
-                reasoning = delta.get("reasoning") or delta.get("reasoning_content") or ""
-                content, thinking = split.feed(delta.get("content") or "")
+                reasoning = thought.feed(delta.get("reasoning") or delta.get("reasoning_content") or "")
+                content, thinking = split.feed(said.feed(delta.get("content") or ""))
                 thinking += reasoning if think else ""
                 if content or thinking:
                     yield _msg(content, thinking)
@@ -318,14 +395,24 @@ class OpenAIClient:
             content, thinking = split.flush()
             if content or thinking:
                 yield _msg(content, thinking)
+            if not ended:                                      # half a tool call must never run
+                raise CutOff("the connection was lost before the answer was complete")
             if acc:
                 yield _msg(tool_calls=_calls([acc[i] for i in sorted(acc)]))
         finally:
             resp.close()
+            self._account(asked, last, usage)
 
     def list(self):
         d = json.loads(self._request("/models").read())
         return AttrDict(models=[AttrDict(model=m["id"]) for m in d.get("data", [])])
+
+
+def _status(code):
+    try:
+        return int(code)
+    except (TypeError, ValueError):
+        return 502
 
 
 CLOUD = OpenAIClient()
@@ -365,6 +452,8 @@ def _failed(e):
             kind, reason = "request", "request too large for the limit: " + e.message[:120]
         elif e.code == "tool_use_failed":
             kind, reason = "request", "the model wrote a broken tool call"
+        elif e.status == 402:
+            kind, reason = "quota", "no credit left: " + e.message[:100]
         elif e.status in (401, 403):
             kind, reason = "key", f"the API refused the key ({e.code or e.status})"
         elif e.status in (404, 422) or e.code in ("model_not_found", "model_decommissioned"):
@@ -394,18 +483,71 @@ def _describe(e):
     return f"{type(e).__name__}: {e}"
 
 
-def _watched(gen):
-    """A cloud stream that records an error in the middle of the reply."""
-    try:
-        yield from gen
-    except Exception as e:
-        _failed(e)
-        raise
-
-
-def _sees_images():
+def _sees_images(model=None):
     import uploads
-    return uploads.model_sees(_cfg()["model"], _is_google())
+    return uploads.model_sees(model or _cfg()["model"], _is_google())
+
+
+def _plan(model):
+    """The models to try, in order. OpenRouter gets the whole list in one request, elsewhere they are asked one by one."""
+    return [model] + ([] if llm_usage.is_openrouter() else fallbacks(model))
+
+
+def _pause(e, attempt):
+    wait = getattr(e, "retry_after", 0) or (0.8, 2.5, 6)[min(attempt, 2)]
+    return min(float(wait), 12)
+
+
+def _next_try(e, state):
+    """After error `e`: the model for the next attempt (after a short wait), or None when it is time to give up."""
+    if not _transient(e):
+        gone = isinstance(e, LLMError) and (e.status == 404 or e.code in ("model_not_found", "model_decommissioned"))
+        if not gone or len(state["plan"]) < 2:
+            return None
+    elif state["tries"] < int(_cfg().get("retries", 2)) and not (len(state["plan"]) > 1 and getattr(e, "retry_after", 0) > 12):
+        wait = _pause(e, state["tries"])
+        state["tries"] += 1
+        print(f"[llm] {_describe(e)[:120]}: trying again in {wait:.1f} s")
+        time.sleep(wait)
+        return state["plan"][0]
+    if len(state["plan"]) > 1:
+        old = state["plan"].pop(0)
+        state["tries"] = 0
+        print(f"[llm] {old} failed ({_describe(e)[:80]}): using {state['plan'][0]}")
+        return state["plan"][0]
+    return None
+
+
+def _ok():
+    with _lock:
+        _s.update(last_ok=time.time(), notified=False)
+
+
+def _streamed(gen, start, state):
+    """A cloud stream that starts over when it breaks before the first words, and says so when it breaks later."""
+    said = False
+    while True:
+        try:
+            for r in gen:
+                said = said or bool(r.message.content or r.message.tool_calls)
+                yield r
+            _ok()
+            return
+        except Exception as e:
+            if said:
+                _failed(e)
+                yield _msg(CUT_NOTE)                         # what was said stays, and you see that it is not all
+                return
+            gen = None
+            while gen is None:
+                model = _next_try(e, state)
+                if model is None:
+                    _failed(e)
+                    raise RuntimeError(f"{name()} error: {_describe(e)}") from None
+                try:
+                    gen = start(model)
+                except Exception as e2:
+                    e = e2
 
 
 class Client:
@@ -414,27 +556,43 @@ class Client:
     def list(self):
         return CLOUD.list()
 
-    def chat(self, model=None, messages=None, tools=None, think=None, stream=False, **_ignored):
+    def chat(self, model=None, messages=None, tools=None, think=None, stream=False, once=False, **_ignored):
+        """once: no second try and no notice when it fails, the caller has another way (early.py)."""
         if not configured():
-            raise RuntimeError("the model is not set up: DAEMON_LLM_API_KEY in .env, llm.base_url and llm.model in config.yaml")
-        msgs = messages
-        if any(isinstance(m, dict) and m.get("images") for m in msgs or []) and not _sees_images():
-            msgs = without_images(msgs)
-        try:
-            r = CLOUD.chat(None, msgs, tools=tools, stream=stream, think=think)
-        except Exception as e:
-            _failed(e)
-            raise RuntimeError(f"{name()} error: {_describe(e)}") from None
-        with _lock:
-            _s.update(last_ok=time.time(), notified=False)
-        return _watched(r) if stream else r
+            raise RuntimeError("the model is not set up: fill llm.base_url, llm.api_key and llm.model in config.yaml")
+        msgs, model = messages, str(model or "") or _cfg()["model"]
+        if any(isinstance(m, dict) and m.get("images") for m in msgs or []) and not _sees_images(model):
+            if _cfg().get("vision_model"):
+                model = _cfg()["vision_model"]
+            else:
+                msgs = without_images(msgs)
+        if once:
+            return CLOUD.chat(model, msgs, tools=tools, stream=stream, think=think)
+        state = {"plan": _plan(model), "tries": 0}
+
+        def start(m):
+            return CLOUD.chat(m, msgs, tools=tools, stream=stream, think=think)
+
+        while True:
+            try:
+                r = start(model)
+                break
+            except Exception as e:
+                model = _next_try(e, state)
+                if model is None:
+                    _failed(e)
+                    raise RuntimeError(f"{name()} error: {_describe(e)}") from None
+        if stream:
+            return _streamed(r, start, state)
+        _ok()
+        return r
 
 
 def test():
     """One tiny request. Returns {ok, info}."""
     c = _cfg()
     if not configured():
-        return {"ok": False, "info": "set DAEMON_LLM_API_KEY in .env, llm.base_url and llm.model in config.yaml"}
+        return {"ok": False, "info": "set llm.base_url, llm.api_key and llm.model in config.yaml"}
     t0 = time.time()
     try:
         r = CLOUD.chat(None, [{"role": "user", "content": "Reply with the single word: OK"}])
@@ -451,5 +609,7 @@ def status():
     with _lock:
         now = time.time()
         return {"configured": configured(), "model": c["model"], "name": name(),
+                "fallbacks": fallbacks(c["model"]),
+                "models": {k: c[k + "_model"] for k in ("voice", "jobs", "tasks", "summary", "vision") if c.get(k + "_model")},
                 "last_ok_ago": int(now - _s["last_ok"]) if _s["last_ok"] else None,
                 "last_error": _s["last_error"], "last_error_ago": int(now - _s["last_error_at"]) if _s["last_error_at"] else None}

@@ -28,14 +28,37 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urljoin, urlparse
 
-MAX_OUT = int(os.environ.get("DAEMON_MAX_OUT", "4000"))   # characters returned to the model; 0 = no limit (env DAEMON_MAX_OUT)
-CMD_TIMEOUT = 20        # seconds a command may run
-FETCH_TIMEOUT = 15
+# Limits come from config.yaml (limits: tool_output, command_timeout, fetch_timeout); a value set here (tests, or the
+# DAEMON_MAX_OUT environment variable) wins.
+MAX_OUT = int(os.environ["DAEMON_MAX_OUT"]) if os.environ.get("DAEMON_MAX_OUT") else None   # characters to the model; 0 = no limit
+CMD_TIMEOUT = None      # seconds a command may run
+FETCH_TIMEOUT = None
+
+
+def _cfg_limit(name, default):
+    try:
+        import model_config
+        return int(model_config.limits.get(name, default))
+    except Exception:
+        return default
+
+
+def _max_out():
+    return MAX_OUT if MAX_OUT is not None else _cfg_limit("tool_output", 4000)
+
+
+def _cmd_timeout():
+    return CMD_TIMEOUT or _cfg_limit("command_timeout", 20)
+
+
+def _fetch_timeout():
+    return FETCH_TIMEOUT or _cfg_limit("fetch_timeout", 15)
 MAX_DOWNLOAD = 1_500_000
 UA = "Mozilla/5.0 (X11; Linux x86_64) Daemon/1.0"
 
 
-def _clip(text, n=MAX_OUT):
+def _clip(text, n=None):
+    n = _max_out() if n is None else n
     text = str(text)
     return text if not n or len(text) <= n else text[:n] + f"\n… [cut, {len(text) - n} more characters]"
 
@@ -103,7 +126,7 @@ def execute_command(cmnd: str, where: str = "") -> str:
     reader = threading.Thread(target=_collect, args=(p.stdout, buf), daemon=True)
     reader.start()
     try:
-        p.wait(timeout=CMD_TIMEOUT)          # waits for the shell itself, not for programs it left running
+        p.wait(timeout=_cmd_timeout())       # waits for the shell itself, not for programs it left running
     except subprocess.TimeoutExpired:
         try:
             os.killpg(p.pid, signal.SIGKILL)       # also kills anything the command started
@@ -112,7 +135,7 @@ def execute_command(cmnd: str, where: str = "") -> str:
         p.wait()
         reader.join(1)
         out = bytes(buf).decode("utf-8", "replace").strip()
-        return _clip(out) + f"\n[stopped: still running after {CMD_TIMEOUT} s. A program that never exits (like a desktop app) must be started with open_app]"
+        return _clip(out) + f"\n[stopped: still running after {_cmd_timeout()} s. A program that never exits (like a desktop app) must be started with open_app]"
     reader.join(0.4)                          # a moment for the last output; a background program may keep the pipe open
     out = bytes(buf).decode("utf-8", "replace").strip() or "(no output)"
     if p.returncode:
@@ -139,12 +162,12 @@ def read_file(file: str) -> str:
             return f"Error: {file} is a folder, use list_directory"
         size = p.stat().st_size
         with open(p, "rb") as f:
-            data = f.read(MAX_OUT * 4 + 1 if MAX_OUT else 2_000_000)
+            data = f.read(_max_out() * 4 + 1 if _max_out() else 2_000_000)
     except Exception as e:
         return f"Error: {e}"
     if b"\0" in data[:2048]:
         return f"Binary file ({size} bytes), not shown"
-    text = data[: MAX_OUT * 4 or 2_000_000].decode("utf-8", errors="replace")
+    text = data[: _max_out() * 4 or 2_000_000].decode("utf-8", errors="replace")
     note = f"\n… [file is {size} bytes, only the start is shown]" if size > len(text.encode()) else ""
     return _clip(text) + note
 
@@ -443,7 +466,7 @@ def fetch_url(url: str) -> str:
                 return "Error: the URL must start with http:// or https://"
             if not allow_local and not _is_public(u.hostname):
                 return "Error: this address is on the local network. Set DAEMON_ALLOW_LOCAL_FETCH=1 to allow it."
-            r = requests.get(url, headers={"User-Agent": UA}, timeout=FETCH_TIMEOUT, allow_redirects=False, stream=True)
+            r = requests.get(url, headers={"User-Agent": UA}, timeout=_fetch_timeout(), allow_redirects=False, stream=True)
             if r.is_redirect and r.headers.get("location"):
                 url = urljoin(url, r.headers["location"])      # re-checked on the next round
                 r.close()
@@ -503,13 +526,15 @@ def _hook(name):
     return hooks.get(name)
 
 
-def remind_me(message: str, when: str) -> str:
+def remind_me(message: str, when: str, repeat: str = "", until_done: bool = False) -> str:
     """
-    Set a reminder that is sent to the user's phone (Signal) at the given time
+    Set a reminder that is sent to the user's phone (Signal) at the given time, once or repeated
 
     Args:
       message: What to remind about, e.g. "call mom"
       when: When it should fire: "in 10 minutes", "in 2 hours", "18:30", "tomorrow 9am", "friday 20:00" or "2026-11-02 08:00"
+      repeat: Empty = once. Else daily, weekdays, weekly, monthly, day names like "tuesday, friday", or "2 hours"
+      until_done: True = it comes again every few minutes until the user says it is done. Only when they ask for that ("keep reminding me", "until I do it")
 
     Returns:
       result: Confirmation with the exact time
@@ -518,7 +543,8 @@ def remind_me(message: str, when: str) -> str:
     if not fn:
         return "Error: reminders are only available while the web server is running"
     try:
-        return f'Reminder set for {fn(message, when)}: "{message}"'
+        nag = {"until_done": True} if str(until_done).strip().lower() in ("true", "1", "yes") else {}
+        return f'Reminder set for {fn(message, when, repeat, **nag) if str(repeat or "").strip() else fn(message, when, **nag)}: "{message}"'
     except ValueError as e:
         return f"Error: {e}. Use a time like 'in 10 minutes' or 'tomorrow 9:00'."
 
@@ -1237,7 +1263,7 @@ def spotify_play(query: str, kind: str = "track", device: str = "") -> str:
                 except RuntimeError as e:
                     note = f" Search is unavailable: {e}."
             else:
-                note = " Searching needs the Spotify app keys: DAEMON_SPOTIFY_CLIENT_ID and DAEMON_SPOTIFY_CLIENT_SECRET in .env (spotify.client_id / client_secret)."
+                note = " Searching needs spotify.client_id and client_secret in config.yaml."
     if not uri:                                             # no search: open the search page instead
         err = _spotify_open("spotify:search:" + urllib.parse.quote(q), play=False)
         if err:
@@ -1262,7 +1288,7 @@ def spotify_play(query: str, kind: str = "track", device: str = "") -> str:
 def _spotify_player_api(cfg, method, path, body=None):
     """Calls the Spotify player API as the user. Returns parsed JSON ({} when empty). Raises RuntimeError with a readable reason."""
     if not cfg.get("client_id") or not cfg.get("client_secret"):
-        raise RuntimeError("set the Spotify app keys first: DAEMON_SPOTIFY_CLIENT_ID and DAEMON_SPOTIFY_CLIENT_SECRET in .env (spotify.client_id / client_secret)")
+        raise RuntimeError("set spotify.client_id and spotify.client_secret in config.yaml first")
     tok = _spotify_user_token(cfg)
     if not tok:
         raise RuntimeError("log in to Spotify once with spotify_login.py (Premium is needed to control devices)")
@@ -1481,7 +1507,12 @@ def _grab_screen(focus=False, units="", monitor=""):
     """The whole screen as (bytes, ext, width, height). Raises RuntimeError with what is missing."""
     import tempfile
     wayland = bool(os.environ.get("WAYLAND_DISPLAY")) or os.environ.get("XDG_SESSION_TYPE") == "wayland"
-    grim, spectacle = ["grim", "{f}"], ["spectacle", "-b", "-n", "-f", "-o", "{f}"]
+    try:
+        import PIL  # noqa: F401
+        fast = ["-t", "ppm"]                                # no PNG compression: a third of the time
+    except ImportError:
+        fast = []
+    grim, spectacle = ["grim", *fast, "{f}"], ["spectacle", "-b", "-n", "-f", "-o", "{f}"]
     gnome, scrot, maim = ["gnome-screenshot", "-f", "{f}"], ["scrot", "-o", "{f}"], ["maim", "{f}"]
     magick = ["import", "-window", "root", "{f}"]
     order = [grim, spectacle, gnome, scrot, maim, magick] if wayland else [scrot, maim, magick, gnome, spectacle, grim]
@@ -1499,7 +1530,7 @@ def _grab_screen(focus=False, units="", monitor=""):
             box = box or screeninput.logical_screen(det)
             ptr = screeninput.pointer_position(det) if focus else None
             if box:
-                box_cmd = ["grim", "-g", "%d,%d %dx%d" % tuple(int(round(v)) for v in box), "{f}"]
+                box_cmd = ["grim", *fast, "-g", "%d,%d %dx%d" % tuple(int(round(v)) for v in box), "{f}"]
                 order.insert(0, box_cmd)
         except Exception:
             box = None
@@ -1720,7 +1751,9 @@ def _active_window():
             return ""
     if shutil.which("hyprctl"):
         try:
-            j = json.loads(run(["hyprctl", "-j", "activewindow"]) or "{}")
+            import screeninput
+            ok_, raw = screeninput.run(["hyprctl", "-j", "activewindow"], 3)        # over its socket: no program to start
+            j = json.loads(raw if ok_ and raw else "{}")
             if j.get("title") or j.get("class"):
                 return f"{j.get('class', '')}: {j.get('title', '')}".strip(": ")
         except ValueError:
@@ -1973,7 +2006,7 @@ def _to_pixels(v, axis, units):
 
 
 COMPUTER_ACTIONS = ("screenshot", "click", "double_click", "right_click", "move", "drag", "type", "key", "scroll", "wait", "shortcuts",
-                    "zoom")
+                    "zoom", "steps")
 
 
 def computer(action: str, goal: str = "", x: int = 0, y: int = 0, x2: int = 0, y2: int = 0, text: str = "", keys: str = "",
@@ -1982,13 +2015,13 @@ def computer(action: str, goal: str = "", x: int = 0, y: int = 0, x2: int = 0, y
     Use the user's computer: look at the screen, click, type, press keys, scroll. Every call returns a screenshot. Small steps, look before acting. Prefer keyboard shortcuts to clicking (call shortcuts once first; alt+tab only works if listed there). Before clicking something small, zoom on it and take x, y from the zoomed grid. Never type passwords. Only when asked to do something on their screen
 
     Args:
-      action: screenshot, click, double_click, right_click, move, drag, type, key, scroll, wait, shortcuts (lists the desktop's key bindings), zoom (enlarges the area around x, y)
+      action: screenshot, click, double_click, right_click, move, drag, type, key, scroll, wait, shortcuts (lists the desktop's key bindings), zoom (enlarges the area around x, y), steps (several at once, faster: text has one per line)
       goal: First call: what you are doing, in a few words (shown for approval)
       x: Across in the last screenshot, in the units its result names (zoomed views use the same)
       y: Down in the last screenshot
       x2: drag: end across
       y2: drag: end down
-      text: type: the text; screenshot: a screen's name to look at that screen
+      text: type: the text; screenshot: a screen's name; steps: lines like "click 300 200 Search", "type hello", "key ctrl+l", "open firefox", "scroll down 5"
       keys: key: e.g. enter, ctrl+l, alt+tab (commas for several)
       amount: scroll notches (+ down, - up); wait: seconds
       button: left, right, middle
@@ -2055,11 +2088,51 @@ def computer(action: str, goal: str = "", x: int = 0, y: int = 0, x2: int = 0, y
             return "The model cannot look at pictures."
         return (f"Zoomed view ({ZOOM}x) around ({x}, {y}) follows in the next message. Its grid labels are coordinates of the normal "
                 f"screenshot{' (0-1000 grid)' if units == '1000' else ''}: use them directly for click. Yellow ring = the pointer.")
-    did = ""
+    did, todo = "", []
+    if action == "steps":
+        import hands
+        if remote_on and "screen_hands" not in remote.get("tools", lambda: ())():
+            return "Error: the laptop agent is too old for steps (it needs hands.py): use single actions"
+        for line in str(text).splitlines():
+            if not line.strip():
+                continue
+            o = hands.parse(line)
+            if o is None:
+                return f"Error: this is not a step: {line.strip()[:80]}. Nothing was done."
+            if o["op"] in hands.POINTER and not ctx.get("computer_seen"):
+                return "Error: take a screenshot first (action=screenshot): positions refer to it. Nothing was done."
+            bad = next((k for k in o.get("keys", "").split(",") if k and si.norm_combo(k) in set(cfg["blocked_keys"])), None)
+            if bad:
+                return f"Error: the key combination {bad} is blocked. Nothing was done."
+            try:
+                for k, side in (("x", 0), ("y", 1), ("x2", 0), ("y2", 1)):
+                    if k in o:
+                        o[k] = _to_pixels(o[k], side, units)
+            except ValueError as e:
+                return f"Error: {e}"
+            todo.append(o)
+        if not todo:
+            return "Error: text is empty: write one step per line"
+        if n + len(todo) > int(cfg["max_actions"]):
+            return f"Error: only {int(cfg['max_actions']) - n} actions are left in this turn. Nothing was done."
     approved_at = ctx.pop("computer_approved_at", None) if action not in ("screenshot", "wait") else None
     if approved_at:                                                   # the user just clicked "approve": let them let go of the mouse
         time.sleep(max(0.0, float(cfg.get("approval_delay", 1.5)) - (time.time() - approved_at)))
-    if action not in ("screenshot", "wait"):
+    if action == "steps":
+        try:
+            out = remote["call"]("screen_hands", {"do": "ops", "ops_": todo, "ok": True, "look_": False}) if remote_on else \
+                hands.screen_hands("ops", todo, False, True)[0]
+            res = json.loads(out)
+        except Exception as e:
+            return f"Error: {str(out)[7:200] if str(locals().get('out', '')).startswith('Error') else e}"
+        k = int(res.get("done", 0))
+        ctx["computer_n"] = n + k
+        why = res.get("error") or ("the screen changed there, look at the new screenshot" if res.get("changed") else
+                                   "the user stopped it: do not go on" if res.get("stopped") else "")
+        did = "; ".join(hands.words(o) for o in todo[:k]) or "nothing"
+        if why:
+            did += f". NOT done from step {k + 1} ({hands.words(todo[k]) if k < len(todo) else 'the end'}): {why}"
+    elif action not in ("screenshot", "wait"):
         args = {"action": action, "x": px, "y": py, "x2": px2, "y2": py2, "text": text, "keys": keys, "amount": amount, "button": button}
         try:
             out = remote["call"]("screen_input", args) if remote_on else screen_input(**args)
@@ -2080,8 +2153,20 @@ def computer(action: str, goal: str = "", x: int = 0, y: int = 0, x2: int = 0, y
     elif action == "wait":
         time.sleep(max(0.2, min(10.0, float(amount) if str(amount).replace(".", "", 1).isdigit() else 2.0)))
         did = "waited"
-    time.sleep(float(cfg["settle_seconds"]) if action not in ("screenshot",) else 0.0)
+    if action != "screenshot":
+        _settle(float(cfg["settle_seconds"]), remote_on)
     return _computer_look(ctx, cfg, units, mon, f"Done: {did}." if did else "", did)
+
+
+def _settle(most, remote_on):
+    """Until the screen stops changing, at most `most` seconds (an older laptop agent: always that long)."""
+    if remote_on and most > 0 and "screen_hands" in remote.get("tools", lambda: ())():
+        try:
+            if str(remote["call"]("screen_hands", {"do": "settle", "most": most})).startswith("{"):
+                return
+        except Exception:
+            pass
+    time.sleep(most)
 
 
 _keys_cache = {"text": "", "at": 0.0}
@@ -2218,6 +2303,20 @@ def start_job(task: str, title: str = "") -> str:
         return f"Error: {e}"
 
 
+def show_card(kind: str, title: str, content: str, buttons: str = "") -> str:
+    """
+    Show something on the user's screen in the chat, next to what you say. The same title replaces the old card
+
+    Args:
+      kind: timer, list, table, bars, line, code or note
+      title: Short name
+      content: timer "10 min" (0 stops it); list: one per line, "[x] done"; table: a | b, first line = head; bars and line: "label: number" per line; code; note text
+      buttons: Optional answers to tap, like "Yes | No". "label => message" sends a longer message. For choices: note or table + buttons
+    """
+    fn = _hook("show_card")
+    return fn(str(kind), str(title), str(content), str(buttons or "")) if fn else "Error: there is no screen to show it on"
+
+
 # ───────────────────────── inbox (inbox.py, imported when used: the laptop agent does not have it) ─────────────────────────
 def _inbox():
     import inbox
@@ -2289,6 +2388,7 @@ available_functions = {
     'screenshot': screenshot,
     'computer': computer,
     'start_job': start_job,
+    'show_card': show_card,
     'inbox_add': inbox_add,
     'inbox_search': inbox_search,
     'inbox_recent': inbox_recent,
@@ -2312,6 +2412,19 @@ available_functions = {
     'open_url': open_url,
     'open_app': open_app,
 }
+
+# Server only. The laptop agent has just this file, wakeword.py and screeninput.py, and must start without them:
+#   workspace.py  Daemon's own container on the server (ws_run, browser)
+#   semsearch.py  earlier chats, memories and the inbox by meaning (search_past)
+#   triggers.py   "when this happens, do that" (add_trigger...)
+#   mytools.py    tools Daemon makes for itself (make_tool)
+#   undo.py       taking back what it did
+for _mod in ("workspace", "semsearch", "triggers", "mytools", "undo"):
+    try:
+        available_functions.update(__import__(_mod).TOOLS)
+    except ImportError as _e:
+        if _e.name not in ("workspace", "semsearch", "triggers", "mytools", "undo", "model_config", "numpy"):
+            raise
 
 
 # tools that may run on the laptop: the agent runs exactly these by name (see daemon-agent.py)

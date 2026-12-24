@@ -235,7 +235,7 @@ def resolve(rel):
 
 
 # ── does the model look at pictures? ──
-_VISION = re.compile(r"gemini|gpt-4o|gpt-4\.1|gpt-5|\bo[134]\b|claude|llama-?4|scout|maverick|pixtral|vision|[-_ ]vl|llava|gemma-?3|"
+_VISION = re.compile(r"gemini|gpt-4o|gpt-4\.1|gpt-5|\bo[134]\b|claude|llama-?4|scout|maverick|pixtral|vision|[-_ ]vl|llava|gemma-?[34]|deepseek-v4\.1|"
                      r"minicpm-v|moondream|bakllava|mistral-(?:small|medium)-3|qwen\d*(?:\.\d)?-?vl|internvl|molmo", re.I)
 
 
@@ -245,4 +245,9 @@ def model_sees(name, google=False):
         return True
     if v in ("false", "no", "off", "0"):
         return False
-    return bool(google or _VISION.search(str(name or "")))
+    try:
+        import llm_usage
+        known = llm_usage.sees_images(name)                  # OpenRouter says it for every model
+    except Exception:
+        known = None
+    return known if known is not None else bool(google or _VISION.search(str(name or "")))

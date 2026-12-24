@@ -19,9 +19,11 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import model_config
+import spoken
 
 MAX_EVENTS = 5000
 LATE_BRIEFING = timedelta(hours=3)        # a morning call is skipped if Daemon was off for longer than this
+BRIEF_RETRY = timedelta(minutes=5)        # a morning plan that could not be delivered is tried again this often
 REMIND_WINDOW = timedelta(minutes=5)      # an event reminder is still sent this long after its time
 WEEKDAYS = {"monday": 0, "mon": 0, "tuesday": 1, "tue": 1, "wednesday": 2, "wed": 2, "thursday": 3, "thu": 3,
             "friday": 4, "fri": 4, "saturday": 5, "sat": 5, "sunday": 6, "sun": 6,
@@ -202,6 +204,8 @@ class Agenda:
         self.path = Path(path or os.environ.get("DAEMON_CALENDAR") or model_config.CONFIG_PATH.with_name("calendar.json"))
         self._lock = threading.RLock()
         self._events, self._state, self._mtime = [], {}, None
+        self._unsent = {}                                  # event reminders Signal did not take yet: key -> first try
+        self._brief_failed, self._brief_try = "", None
         self._stop = threading.Event()
         self._thread = None
         self._load()
@@ -413,6 +417,14 @@ class Agenda:
             parts.append(f"Tomorrow you have {len(nxt)} event{'s' if len(nxt) != 1 else ''}.")
         return " ".join(p for p in parts if p)
 
+    def plan_facts(self, day):
+        """The same for the model that talks about it: exact, with the notes and the day after."""
+        def lines(d):
+            return "\n".join(f"- {'all day' if e['start'] is None else e['start'] + (' to ' + e['end'] if e['end'] else '')}: {e['title']}"
+                             + (f" (notes: {e['notes'][:200]})" if e["notes"] else "") for e in self.between(d.isoformat(), d.isoformat())[:12]) or "- nothing planned"
+        nxt = day + timedelta(days=1)
+        return f"Plan for {day.strftime('%A %d %B')}:\n{lines(day)}\nThe day after:\n{lines(nxt)}"
+
     # ── background: morning plan and event reminders ──
     def start(self):
         if self._thread:
@@ -450,8 +462,13 @@ class Agenda:
                 if go:
                     self._state["briefed"] = day               # marked first, so a failure cannot repeat all morning
                     self._save()
-            if go:
-                self.brief(now.date(), manual=False)
+                    self._brief_try = now
+                again = not go and self._brief_failed == day and now - due < LATE_BRIEFING and now - self._brief_try >= BRIEF_RETRY
+            if go or again:
+                self._brief_try = now
+                r = self.brief(now.date(), manual=False)
+                skipped = r["info"].startswith("nothing planned")
+                self._brief_failed = "" if r["message"] or r["call"] or skipped else day      # tried again in some minutes
         self._remind(now)
 
     def _remind(self, now):
@@ -475,12 +492,26 @@ class Agenda:
                 del sent[k]
             if due:
                 self._save()
+        retry = []
         for e, start in due:
             mins = round((start - now).total_seconds() / 60)
             when = f"in {mins} min" if mins > 0 else "now"
-            ok, info = scheduler.send_message(f"⏰ {e['title']} at {e['start']} ({when})" + (f"\n{e['notes']}" if e["notes"] else ""))
-            if not ok:
-                print("[calendar] reminder not sent:", info)
+            key = self._rkey(e)
+            since = self._unsent.setdefault(key, now)
+            ok, info = scheduler.urgent(f"⏰ {e['title']} at {e['start']} ({when})" + (f"\n{e['notes']}" if e["notes"] else ""),
+                                        lambda e=e, when=when: spoken.write(
+                                            "event", f"{e['title']} at {e['start']} ({when})" + (f"\nTheir notes: {e['notes'][:400]}" if e["notes"] else ""),
+                                            f"Daemon. {e['title']}, at {say_time(e['start'])}.", e["title"]), (now - since).total_seconds())
+            if ok:
+                self._unsent.pop(key, None)
+            else:
+                print("[calendar] reminder not sent, trying again:", info)
+                retry.append(key)
+        if retry:                                          # not marked as sent: the next tick tries again until the event has started
+            with self._lock:
+                for key in retry:
+                    self._state.get("reminded", {}).pop(key, None)
+                self._save()
 
     def brief(self, day=None, manual=True):
         """Tells you the plan: a Signal message and, if set up, a phone call you can talk in. Returns a dict."""
@@ -502,8 +533,10 @@ class Agenda:
         ok, info = scheduler.send_message("📅 " + out["text"] + ("\n\n" + extras if extras else ""))
         out["message"] = ok
         if cfg.get("briefing_call") and twilio_call.configured():
-            rang, cinfo = twilio_call.place_talk_call(out["text"] + " Is there anything you want to change?",
-                                                      "Plan of the day: " + out["text"][:600])
+            facts = self.plan_facts(day) + ("\n\n" + extras if extras else "")
+            say = spoken.write("plan", facts, out["text"] + " Is there anything you want to change?")
+            rang, cinfo = twilio_call.place_talk_call(say, f"The plan of the day, which you just told me: {facts[:900]}")
+            out["said"] = say
             out["call"], info = rang, ("" if rang else f"call failed: {cinfo}")
         elif cfg.get("briefing_call"):
             info = "phone calls are not set up (notify.twilio_* in config.yaml)"

@@ -37,6 +37,8 @@ class Segmenter:
 
     def __init__(self, level=0.010, mult=3.2, min_speech=0.0):
         self.level, self.mult, self.min_speech = level, mult, min_speech   # min volume, times the noise floor, seconds of speech before it counts
+        self.max_utterance = MAX_UTTERANCE      # longer speech is cut here (the phone call allows more)
+        self.end_silence = END_SILENCE          # the phone call changes it while you talk (a pause for thought waits longer)
         self.floor = 0.004
         self.pre, self.rec, self.loud, self.silence = [], None, 0, 0.0
 
@@ -62,7 +64,7 @@ class Segmenter:
             return None
         self.rec.append(frame)
         self.silence = 0.0 if r > self.threshold() else self.silence + dt
-        if self.silence >= END_SILENCE or len(self.rec) * dt >= MAX_UTTERANCE:
+        if self.silence >= self.end_silence or len(self.rec) * dt >= self.max_utterance:
             audio = np.concatenate(self.rec)
             self.rec = None
             return audio if len(audio) > SR * 0.35 else None

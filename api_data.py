@@ -18,7 +18,9 @@ import jobs
 import memstore
 import model_config
 import phone_bridge
+import reminders
 import scheduler
+import semsearch
 import toolguard
 import tools
 import twilio_call
@@ -49,6 +51,9 @@ def chat_view(c):
 @router.get("/api/chats")
 def list_chats(q: str = ""):
     items = chats.search(q) if q.strip() else chats.listing()
+    if len(q.strip()) >= 4 and len(items) < 8:               # few chats have these words: add those that are about it
+        have = {c["id"] for c in items}
+        items += [c for c in semsearch.chat_hits(q, 10) if c["id"] not in have]
     return {"chats": items, "current": conv.cur["id"] if conv.cur and conv.cur["log"] else None, "query": q.strip()}
 
 
@@ -104,32 +109,83 @@ def delete_chat(chat_id: str):
 
 # ---------- memory ----------
 class MemoryIn(BaseModel):
-    text: str
+    text: str | None = None
+    page: str | None = None
+    section: str | None = None
+    old: bool | None = None                 # true = no longer true, false = it is after all
+
+
+class PageIn(BaseModel):
+    kind: str = "topic"
+    title: str | None = None
+    summary: str | None = None
+    also: list[str] | None = None
+
+
+def _memory(fn):
+    try:
+        return fn()
+    except KeyError:
+        raise HTTPException(status_code=404, detail="not in the memory (any more)")
+    except ValueError as e:
+        _bad_request(e)
 
 
 @router.get("/api/memory")
 def get_memory():
     return {"items": memstore.items(), "enabled": model_config.memory["enabled"],
-            "auto_save": model_config.memory["auto_save"], "max": memstore.MAX_ITEMS}
+            "auto_save": model_config.memory["auto_save"], "max": memstore.MAX_ITEMS,
+            "pages": memstore.pages(), "recent": memstore.recent(), "unsorted": len(memstore.unsorted()), "kinds": memstore.KINDS}
+
+
+@router.get("/api/memory/page")
+def get_memory_page(id: str):
+    return _memory(lambda: memstore.page(id))
+
+
+@router.post("/api/memory/pages")
+def add_memory_page(body: PageIn):
+    return {"id": _memory(lambda: memstore.new_page(body.kind, body.title or "", body.also or [], body.summary or "", hand=True))}
+
+
+@router.put("/api/memory/page")
+def edit_memory_page(id: str, body: PageIn):
+    return {"id": _memory(lambda: memstore.edit_page(id, body.title, body.summary, body.also))}
+
+
+@router.delete("/api/memory/page")
+def delete_memory_page(id: str):
+    return {"trash": _memory(lambda: memstore.delete_page(id))}
+
+
+@router.post("/api/memory/restore")
+def restore_memory(id: str = "", trash: str = ""):
+    """Brings back what was just deleted on the memory screen."""
+    return {"page": _memory(lambda: memstore.restore_page(trash) if trash else memstore.restore(id)["page"])}
+
+
+@router.post("/api/memory/sort")
+def sort_memory():
+    """How the model would sort the old notes into pages. Nothing changes yet."""
+    try:
+        return memstore.sort_plan()
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e)[:300])
+
+
+@router.post("/api/memory/sort/apply")
+def sort_memory_apply(body: dict = Body(...)):
+    return {"left": _memory(lambda: memstore.sort_apply(body))}
 
 
 @router.post("/api/memory")
 def add_memory(body: MemoryIn):
-    try:
-        item, _ = memstore.add(body.text)
-    except ValueError as e:
-        _bad_request(e)
-    return item
+    return _memory(lambda: memstore.add(body.text or "", body.page or "you", body.section or ""))[0]
 
 
 @router.put("/api/memory/{item_id}")
 def edit_memory(item_id: str, body: MemoryIn):
-    try:
-        return memstore.update(item_id, body.text)
-    except KeyError:
-        raise HTTPException(status_code=404, detail="memory item not found")
-    except ValueError as e:
-        _bad_request(e)
+    return _memory(lambda: memstore.update(item_id, body.text, body.page, body.section, body.old))
 
 
 @router.delete("/api/memory/{item_id}")
@@ -353,12 +409,14 @@ def calendar_briefing(body: dict = Body(default={})):
 class ReminderIn(BaseModel):
     text: str
     when: str
+    nag: bool = False
 
 
 def reminder_view(x):
     from datetime import datetime as _dt
     return {"id": x["id"], "text": x["text"], "due": x["due"],
-            "when": scheduler.fmt(_dt.fromtimestamp(x["due"], scheduler.get_tz()))}
+            "when": scheduler.fmt(_dt.fromtimestamp(x["due"], scheduler.get_tz())),
+            "repeat": reminders.repeat_text(x.get("repeat")), "nag": bool(x.get("nag")), "open": int(x.get("said") or 0)}
 
 
 @router.get("/api/reminders")
@@ -369,9 +427,15 @@ def list_reminders_api():
 @router.post("/api/reminders")
 def add_reminder(body: ReminderIn):
     try:
-        conv.rem.add(body.text, body.when)
+        conv.rem.add(body.text, body.when, nag=body.nag)
     except ValueError as e:
         _bad_request(e)
+    return list_reminders_api()
+
+
+@router.post("/api/reminders/{item_id}/done")
+def reminder_is_done(item_id: str):
+    conv.rem.done(item_id) if any(x["id"] == item_id for x in conv.rem.open()) else None
     return list_reminders_api()
 
 

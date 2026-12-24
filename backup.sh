@@ -8,6 +8,7 @@
 #   ./backup.sh --out /path/file.tar.gz  where to write it (default: ~/daemon-backup-DATE.tar.gz)
 #   ./backup.sh --project DIR            back up the Daemon folder DIR instead of the one this script is in
 #   ./backup.sh --with-files             ...and the Daemon folder (~/Documents/Daemon: files you sent, notes it wrote)
+#   ./backup.sh --with-workspace         ...and also its workspace/ folder (can be large, holds the browser's logins)
 #   ./backup.sh --dir DIR --keep 14      write DIR/daemon-backup-DATE.tar.gz and keep only the newest 14 there
 #   ./backup.sh --install-timer          daily automatic backup (systemd user timer): ~/daemon-backups, newest 14 kept,
 #                                        with the Daemon folder, without the Signal account (it is in use while running)
@@ -22,7 +23,7 @@ SIGNAL_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/signal-cli"
 OUT=""
 DIR=""
 KEEP=0
-WITH_SIGNAL=0; STOP=0; WITH_FILES=0
+WITH_SIGNAL=0; STOP=0; WITH_FILES=0; WITH_WORKSPACE=0
 FILES_DIR="${DAEMON_FILES:-$HOME/Documents/Daemon}"
 
 while (($#)); do
@@ -34,9 +35,10 @@ while (($#)); do
     --dir) shift; DIR="${1:?--dir needs a folder}" ;;
     --keep) shift; KEEP="${1:?--keep needs a number}"; [[ "$KEEP" =~ ^[0-9]+$ ]] || { echo "--keep needs a number" >&2; exit 2; } ;;
     --with-files) WITH_FILES=1 ;;
+    --with-workspace) WITH_FILES=1; WITH_WORKSPACE=1 ;;
     --install-timer) INSTALL_TIMER=1 ;;
     --remove-timer) REMOVE_TIMER=1 ;;
-    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -108,10 +110,11 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/project"
 
 copied=()
-for f in config.yaml .env tasks.yaml calendar.json memory.json reminders.json inbox.json tool_log.jsonl spotify_token.json tts_usage.json; do
+for f in config.yaml .env tasks.yaml tasks_state.json calendar.json memory.json reminders.json inbox.json jobs.json triggers.json mytools.json promises.json learn.json care_state.json \
+         tool_log.jsonl spotify_token.json tts_usage.json llm_usage.json; do
   [[ -f "$HERE/$f" ]] && cp -a "$HERE/$f" "$STAGE/project/" && copied+=("$f")
 done
-for d in chats runs static/lib; do
+for d in chats runs memory static/lib sound/live/custom; do
   if [[ -d "$HERE/$d" ]]; then
     mkdir -p "$STAGE/project/$(dirname "$d")"
     cp -a "$HERE/$d" "$STAGE/project/$d"
@@ -129,7 +132,13 @@ done
 
 if ((WITH_FILES)); then
   if [[ -d "$FILES_DIR" ]]; then
-    cp -a "$FILES_DIR" "$STAGE/daemon-files"
+    mkdir -p "$STAGE/daemon-files"
+    skip=()
+    if ((!WITH_WORKSPACE)) && [[ -d "$FILES_DIR/workspace" ]]; then      # what the model works with: can be huge, and holds website logins
+      skip=(--exclude=./workspace)
+      echo "note: the workspace folder is not in the backup (add --with-workspace)"
+    fi
+    tar -C "$FILES_DIR" "${skip[@]}" -cf - . | tar -C "$STAGE/daemon-files" -xf -
     copied+=("Daemon folder ($FILES_DIR)")
   else
     echo "note: no Daemon folder at $FILES_DIR, skipped"

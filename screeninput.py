@@ -20,6 +20,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import time
 
@@ -64,10 +65,39 @@ class InputError(Exception):
     pass
 
 
+def _hypr_socket(argv, timeout):
+    """What `hyprctl` does, without starting a program (about 1 ms instead of 10). None = not possible, start hyprctl."""
+    sig, rt = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", ""), os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    path = os.path.join(rt, "hypr", sig, ".socket.sock")
+    if not sig or not os.path.exists(path):
+        return None
+    args, flags = list(argv[1:]), ""
+    if args and args[0] == "-j":
+        args, flags = args[1:], "j"
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(timeout)
+            s.connect(path)
+            s.sendall(f"{flags}/{' '.join(args)}".encode())
+            out = b""
+            while True:
+                b = s.recv(65536)
+                if not b:
+                    break
+                out += b
+        return True, out.decode("utf-8", "replace").strip()
+    except OSError:
+        return None
+
+
 def run(argv, timeout=6):
     argv = [str(a) for a in argv]
     if runner is not None:
         return runner(argv, timeout)
+    if argv[0] == "hyprctl":
+        r = _hypr_socket(argv, timeout)
+        if r is not None:
+            return r
     try:
         r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
     except FileNotFoundError:
@@ -200,14 +230,17 @@ def cmd_button(d, down, button="left"):
     raise InputError("no way to press a mouse button: " + ", ".join(d["missing"]))
 
 
+TYPE_DELAY = 12             # ms between keys (hands.py types faster)
+
+
 def cmd_type(d, text):
     b = d["type"]
     if b == "xdotool":
-        return [["xdotool", "type", "--delay", 12, "--", text]]
+        return [["xdotool", "type", "--delay", TYPE_DELAY, "--", text]]
     if b == "wtype":
-        return [["wtype", "-d", 12, "--", text]]
+        return [["wtype", "-d", TYPE_DELAY, "--", text]]
     if b == "ydotool":
-        return [["ydotool", "type", "--key-delay", 12, "--", text]]
+        return [["ydotool", "type", "--key-delay", TYPE_DELAY, "--", text]]
     raise InputError("no way to type: " + ", ".join(d["missing"]))
 
 
@@ -545,7 +578,49 @@ def _union(boxes):
     return x0, y0, x1 - x0, y1 - y0
 
 
-_hypr = {"classic": None}          # does `hyprctl dispatch movecursor X Y` work on this Hyprland? (newer ones want Lua)
+_hypr = {"classic": None, "lua": None}     # does `hyprctl dispatch movecursor X Y` work on this Hyprland? (0.55+ wants Lua: "abs"
+                                            # or "rel" = how hl.dsp.cursor.move turned out to count here, False = neither)
+
+
+def _bad(out):
+    return bool(re.search(r"error|expected|invalid|unknown|attempt to", out, re.I))
+
+
+def _lua_move(d, x, y):
+    """hl.dsp.cursor.move: whether x, y are a place or a distance is found out once, by looking where the pointer went."""
+    def go(a, b):
+        ok, out = run(["hyprctl", "dispatch", "hl.dsp.cursor.move({ x = %d, y = %d })" % (a, b)])
+        return ok and not _bad(out)
+
+    def near(p, a, b):
+        return p is not None and abs(p[0] - a) <= 2 and abs(p[1] - b) <= 2
+    if _hypr["lua"] == "abs":
+        if go(x, y) and near(pointer_position(d), x, y):
+            return True
+    elif _hypr["lua"] == "rel":
+        for _ in range(2):
+            p = pointer_position(d)
+            if near(p, x, y):
+                return True
+            if p is None or not go(x - p[0], y - p[1]):
+                break
+        return near(pointer_position(d), x, y)
+    elif _hypr["lua"] is None:
+        p = pointer_position(d)
+        if p is None or near(p, x, y):
+            return p is not None
+        if not go(x, y):
+            _hypr["lua"] = False
+            return False
+        q = pointer_position(d)
+        if near(q, x, y):
+            _hypr["lua"] = "abs"
+            return True
+        _hypr["lua"] = "rel"
+        if go(x - q[0], y - q[1]) and near(pointer_position(d), x, y):
+            return True
+        _hypr["lua"] = False
+    return False
 
 
 def move_to(d, x, y):
@@ -558,6 +633,8 @@ def move_to(d, x, y):
             _hypr["classic"] = True
             return
         _hypr["classic"] = False
+    if d["move"] == "hyprctl" and _lua_move(d, x, y):
+        return
     if d["move"] == "hyprctl":
         if not d["found"].get("ydotool"):
             raise InputError("hyprctl cannot move the pointer on this Hyprland and ydotool is not installed")

@@ -13,7 +13,7 @@ import json
 import struct
 import zlib
 
-THEME = "#18181b"
+THEME = "#1a1c1f"
 ACCENT = (74, 124, 243)
 _icons = {}
 
@@ -73,7 +73,7 @@ self.addEventListener('fetch', e => {
 """
 
 SHARE_FALLBACK = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Daemon</title><style>body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;background:#0e0e11;color:#e8e8ec;
+<title>Daemon</title><style>body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;background:#1a1c1f;color:#ebecec;
 font:15px system-ui,sans-serif;padding:24px;text-align:center}a{color:#7aa2ff}</style></head><body><div>
 <p>The share helper is not active yet.</p><p><a href="/">Open Daemon</a> once, then share again.</p></div></body></html>"""
 

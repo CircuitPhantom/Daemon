@@ -11,12 +11,15 @@ spotify_token.json
 *.json
 !tests/**/*.json
 *.jsonl
+semindex.db
+triggers.json
 chats/
 runs/
 jobs/
 uploads/
 inbox/
 memory/
+learn.json
 signal-data/
 .daemon-*
 

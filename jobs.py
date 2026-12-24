@@ -7,7 +7,7 @@
 
 A job is a small task that runs once, right now. It has its own tool list (config.yaml -> jobs.tools: search, read pages, read
 files... no shell, no writing) and never asks for approval, so the tools that need your OK (security.confirm_tools) are
-never given to it. When it finishes you get the result on Signal; the full text is also saved as a file in the Daemon folder
+never given to it. When it finishes you get the result on Signal, or in the call when you are in one (announce.py); the full text is also saved as a file in the Daemon folder
 (jobs/<id>.md) and in the inbox.
 
 Jobs are kept in jobs.json next to config.yaml (override: DAEMON_JOBS). A job that was running when the server stopped is
@@ -23,7 +23,11 @@ from datetime import datetime
 from pathlib import Path
 
 import agent
+import announce
+import llm
+import mcp_client
 import model_config
+import mytools
 import toolguard
 import tools
 
@@ -124,7 +128,8 @@ class Jobs:
         self._thread = None
 
     # ── public API ──
-    def submit(self, prompt, source="web", name=""):
+    def submit(self, prompt, source="web", name="", only=None):
+        """only: the tools this job gets instead of jobs.tools (triggers.py: what comes from outside must not reach your files)."""
         cfg = model_config.jobs
         if not cfg["enabled"]:
             raise ValueError("background jobs are turned off (jobs.enabled in config.yaml)")
@@ -140,7 +145,8 @@ class Jobs:
                 raise ValueError("too many jobs are waiting; cancel one first")
             job = {"id": secrets.token_hex(2), "title": (str(name).strip() or _title(prompt))[:80], "prompt": prompt,
                    "source": source, "status": "queued", "created": time.time(), "started": 0, "finished": 0,
-                   "steps": [], "model_calls": 0, "result": "", "error": "", "file": "", "sent": ""}
+                   "steps": [], "model_calls": 0, "result": "", "error": "", "file": "", "sent": "",
+                   **({"tools": list(only)} if only else {})}
             while any(j["id"] == job["id"] for j in self._jobs):
                 job["id"] = secrets.token_hex(2)
             self._jobs.insert(0, job)
@@ -242,13 +248,15 @@ class Jobs:
         tz_now = datetime.now().astimezone()
         status, error, reply = "done", "", ""
         token = toolguard.current.set(None)
+        kind = llm.kind.set("jobs")
         try:
-            fns = [tools.available_functions[n] for n in job_tools()]
+            fns = [tools.available_functions[n] for n in job.get("tools") or job_tools() if n in tools.available_functions]
             messages = [{"role": "system", "content": self._system_prompt()},
                         {"role": "user", "content": f"Current time: {tz_now.strftime('%A, %d %B %Y %H:%M %Z')}.\n\n{job['prompt']}"}]
             proxy = _Watched(self.client, job, self, cancel)
-            reply, _thinking, _used = agent.run(proxy, model_config.llm["model"], False, fns, messages,
-                                                cfg["max_steps"], cfg["timeout_minutes"] * 60)
+            reply, _thinking, _used = agent.run(proxy, llm.model_for("jobs"), False, fns, messages,
+                                                cfg["max_steps"], cfg["timeout_minutes"] * 60,
+                                                extra_tools=[] if job.get("tools") else mytools.tool_fns() + mcp_client.tool_fns(background=True))
         except Cancelled:
             status = "cancelled"
         except TimeoutError:
@@ -257,6 +265,7 @@ class Jobs:
             status, error = "error", f"{type(e).__name__}: {e}"
         finally:
             toolguard.current.reset(token)
+            llm.kind.reset(kind)
         if cancel.is_set() and status == "done":
             status = "cancelled"
         with self._lock:
@@ -276,7 +285,10 @@ class Jobs:
         if job["status"] == "cancelled":
             return
         if job["status"] != "done":
-            self._send(job, f"⚠️ Job {job['id']} failed ({job['title']}):\n{job['error'][:300]}")
+            self._tell(job, f"⚠️ Job {job['id']} failed ({job['title']}):\n{job['error'][:300]}")
+            return
+        if job["source"] == "trigger" and job["result"].rstrip().endswith("[QUIET]"):
+            job["sent"] = "quiet"
             return
         job["file"] = self._save_report(job)
         try:
@@ -289,7 +301,7 @@ class Jobs:
         text = f"✅ Job {job['id']} done in {took}: {job['title']}\n\n" + (body[: SIGNAL_CHARS - 1].rstrip() + "…" if long else body)
         if long:
             text += f"\n\n(the full text is attached; also: /job {job['id']})"
-        self._send(job, text, attach=job["file"] if long else "")
+        self._tell(job, text, attach=job["file"] if long else "")
 
     def _save_report(self, job):
         try:
@@ -303,6 +315,17 @@ class Jobs:
         except Exception as e:
             print("[jobs] could not save the report:", e)
             return ""
+
+    def _tell(self, job, text, attach=""):
+        """In a call: said there at the next pause (announce.py). Else, or when that did not work out, on Signal."""
+        def later():
+            self._send(job, text, attach)
+            self._save()
+        news = job["result"][:3500] if job["status"] == "done" else f"It failed: {job['error'][:300]}"
+        if job["source"] in ("model", "web") and announce.offer(job["title"], news, later):
+            job["sent"] = "told in the call"
+        else:
+            self._send(job, text, attach)
 
     def _send(self, job, text, attach=""):
         try:

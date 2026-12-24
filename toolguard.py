@@ -31,7 +31,9 @@ current = contextvars.ContextVar("daemon_turn", default=None)
 
 # Tools that can be put behind an approval (the switch list in Settings > Security)
 CHOICES = ["execute_command", "write_file", "send_file", "send_message", "call_me", "clipboard_write", "open_app",
-           "open_url", "screenshot", "calendar_delete", "inbox_delete", "spotify_play"]
+           "open_url", "screenshot", "calendar_delete", "inbox_delete", "spotify_play", "ws_run", "browser", "calendar_update",
+           "start_job"]
+ONCE_PER_TURN = {"computer", "ws_run", "browser"}     # one OK covers the whole turn (they need many small steps)
 ALWAYS_ASK = {"computer"}              # asked even when it is not in confirm_tools (while security.confirm is on)
 MAX_LOG = 2000
 YES = re.compile(r"^\W*(yes|y|yep|ok|okay|approve|allow|go)\W*(?:\s+([0-9a-f]{6}))?\W*$", re.I)
@@ -56,13 +58,14 @@ def summary(name, args, n=300):
     """Arguments as one short line (for the log, the dashboard and the Signal question)."""
     if not isinstance(args, dict):
         return str(args)[:n]
-    if name == "execute_command" and "cmnd" in args:
+    if name in ("execute_command", "ws_run") and "cmnd" in args:
         s = str(args["cmnd"])
     elif name == "computer":
         a = args.get("action", "")
         detail = {"click": f"click at ({args.get('x')}, {args.get('y')})", "double_click": f"double-click at ({args.get('x')}, {args.get('y')})",
                   "right_click": f"right-click at ({args.get('x')}, {args.get('y')})", "type": f"type {str(args.get('text', ''))[:60]!r}",
-                  "key": f"press {args.get('keys', '')}", "scroll": f"scroll {args.get('amount', '')}"}.get(a, a)
+                  "key": f"press {args.get('keys', '')}", "scroll": f"scroll {args.get('amount', '')}",
+                  "steps": "; ".join(x.strip() for x in str(args.get("text", "")).splitlines() if x.strip())}.get(a, a)
         s = (f"goal: {args.get('goal') or '(none given)'}; " if args.get("goal") else "") + detail
     elif name == "write_file":
         c = str(args.get("content", ""))
@@ -74,36 +77,63 @@ def summary(name, args, n=300):
 
 
 # ── approval ──
+def _mcp(name):
+    """None: a built-in tool. Else whether this MCP tool asks first (mcp.servers.<name>.confirm)."""
+    if "__" not in name:
+        return None
+    import mcp_client
+    return mcp_client.needs_approval(name)
+
+
 def needs_approval(name):
     c = cfg()
-    return bool(c["confirm"] and (name in c["confirm_tools"] or name in ALWAYS_ASK))
+    return bool(c["confirm"] and (name in c["confirm_tools"] or name in ALWAYS_ASK or _mcp(name)))
 
 
 def check(name, args, cancel=None):
     """Called right before a tool runs. Returns (allowed, how): how is auto / task / approved, or why it was refused."""
     ctx = current.get()
-    if not needs_approval(name):
-        return True, "auto"
+    if not needs_approval(name) and not (name == "make_tool" and needs_approval("ws_run") and code_of(name, args)):
+        return True, "auto"                              # (its try runs a command in the workspace)
     if name == "computer" and isinstance(args, dict) and str(args.get("action", "")).strip().lower() in ("shortcuts", "zoom"):
         return True, "auto"                              # only reads the key bindings
     if ctx is None:
         return True, "task"                              # scheduled task: its tools were chosen when it was made
-    if name == "computer" and "computer" in ctx.get("grants", ()):
+    if name in ONCE_PER_TURN and name in ctx.get("grants", ()):
         return True, "approved earlier this turn"
+    ok, why = ask(ctx, name, summary(name, args), cancel, code_of(name, args))
+    if ok and name in ONCE_PER_TURN:
+        ctx.setdefault("grants", set()).add(name)                        # one OK covers the whole turn
+    if ok and name == "computer":
+        ctx["computer_approved_at"] = time.time()                       # the computer tool waits a moment (hands off the mouse)
+    if ok and name == "make_tool":
+        ctx["tool_ok"] = True                                           # you have seen the code: not asked again after the try
+    return ok, why
+
+
+def code_of(name, args):
+    """What is too long for the one line of the question, but has to be seen before a yes."""
+    return str(args.get("code") or "") if name == "make_tool" and isinstance(args, dict) else ""
+
+
+def ask(ctx, name, line, cancel=None, detail="", seconds=0):
+    """Asks you on the page (or on Signal) and waits. -> (ok, "approved" or why not). detail: longer text to read first."""
     rid = secrets.token_hex(3)
-    req = {"id": rid, "tool": name, "args": summary(name, args), "source": ctx.get("source", "web"), "at": time.time(),
-           "timeout": int(cfg()["confirm_seconds"]), "event": threading.Event(), "answer": None}
+    req = {"id": rid, "tool": name, "args": line, "detail": detail, "source": ctx.get("source", "web"), "at": time.time(),
+           "timeout": max(seconds, int(cfg()["confirm_seconds"])), "event": threading.Event(), "answer": None}
     with _lock:
         _pending[rid] = req
         version[0] += 1
     emit = ctx.get("emit") if ctx.get("source") == "web" else None
     try:
         if emit:
-            emit({"type": "approve", "id": rid, "tool": name, "args": req["args"], "timeout": req["timeout"]})
+            emit({"type": "approve", "id": rid, "tool": name, "args": req["args"], "timeout": req["timeout"], **({"detail": detail} if detail else {})})
         elif ask_signal["send"]:
             what = (f"⚠️ Daemon wants to control your mouse and keyboard for this turn (up to {model_config.computer['max_actions']} actions):\n"
-                    if name == "computer" else f"⚠️ Daemon wants to use {name}:\n")
-            ok, info = ask_signal["send"](f"{what}{req['args']}\n\n"
+                    if name == "computer" else f"⚠️ Daemon wants to use {name}{' (for this whole answer)' if name in ONCE_PER_TURN else ''}:\n")
+            more = "" if not detail else "\n\n" + detail if len(detail) <= 1500 else \
+                "\n\n(the code is too long for a message: read it on the dashboard before you say yes)"
+            ok, info = ask_signal["send"](f"{what}{req['args']}{more}\n\n"
                                           f"Reply yes or no (within {req['timeout']} s). You can also answer on the dashboard.")
             if not ok:
                 print("[approve] could not ask on Signal:", info)
@@ -126,9 +156,6 @@ def check(name, args, cancel=None):
             emit({"type": "approved", "id": rid, "ok": ok})
         except Exception:
             pass
-    if ok and name == "computer":
-        ctx.setdefault("grants", set()).add("computer")                 # one OK covers the whole turn
-        ctx["computer_approved_at"] = time.time()                       # the computer tool waits a moment (hands off the mouse)
     print(f"[approve] {name}: {'approved' if ok else 'refused (' + why + ')'}")
     return ok, ("approved" if ok else why)
 
@@ -165,7 +192,7 @@ def answer_text(text):
 def open_requests():
     now = time.time()
     with _lock:
-        return [{"id": r["id"], "tool": r["tool"], "args": r["args"], "source": r["source"],
+        return [{"id": r["id"], "tool": r["tool"], "args": r["args"], "source": r["source"], "detail": r.get("detail", ""),
                  "left": max(0, int(r["at"] + r["timeout"] - now))} for r in _pending.values() if r["answer"] is None]
 
 
@@ -214,6 +241,13 @@ def run(name, fn, args, call, cancel=None):
         out = f"Not run: the user did not approve it ({how}). Do not try again unless they ask."
         record(name, args, out, "refused: " + how, time.monotonic() - t0)
         return out
+    import undo
+    state, ctx = undo.before(name, args), current.get()
     out = call(fn, args)
+    if getattr(fn, "after", None):                       # make_tool: after its try you are asked whether to keep it
+        out = fn.after(out, cancel)
+    uid = undo.after(name, args, state, out, ctx)
+    if ctx is not None:
+        ctx["undo"] = uid
     record(name, args, out, how, time.monotonic() - t0)
     return out

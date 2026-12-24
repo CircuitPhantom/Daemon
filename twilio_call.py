@@ -140,7 +140,7 @@ def place_talk_call(greeting, notice=""):
     Falls back to a plain spoken call when the bridge is not available.
     """
     import phone_bridge
-    if not phone_bridge.available():
+    if not phone_bridge.available() or phone_bridge._busy.locked():
         return place_call(greeting)
     return place_twiml(phone_bridge.stream_twiml(spoken_text(greeting, 700), notice))
 

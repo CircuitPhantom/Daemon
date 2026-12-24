@@ -206,6 +206,10 @@ def tool_search(query: str) -> str:
         query: A few words about what to find, e.g. "article about batteries"
     """
     r = search(query, 6)
+    if len(r) < 3:                                             # few items have these words: add those that are about it
+        import semsearch
+        have = {x["id"] for x in r}
+        r += [x for x in (get(k.split(":", 1)[1]) for k, _ in semsearch.find(query, ("inbox",), 5) or []) if x and x["id"] not in have]
     return "\n".join(line(x, True) for x in r) if r else "Nothing in the inbox matches that."
 
 

@@ -15,7 +15,7 @@ import model_config
 # Bump this number in BOTH places when the page and the server must be updated together:
 # here, and in index.html (<meta name="daemon-ui" content="...">). A page or server file that did not get copied
 # shows up as a mismatch in /api/health, in doctor.py, in the log at startup and as a banner on the page.
-UI_VERSION = 3
+UI_VERSION = 12
 STARTED = time.time()
 HERE = Path(__file__).resolve().parent
 _seen = {"laptop": 0.0}                # when the laptop agent was last connected
@@ -75,6 +75,7 @@ def _mem_available_percent():
 def checks():
     """Every check as {key, ok, text, alert}. `alert` False = shown in /status but never sent as an alert."""
     import llm
+    import llm_usage
     import signal_bot
     import satellite
     care = model_config.care
@@ -100,8 +101,19 @@ def checks():
     add("llm", st["configured"] and not failing,
         f"model {st['model']} ({st['name']}): " + ("not set up" if not st["configured"] else f"last request failed: {st['last_error']}" if failing else "ok"),
         alert=False)
+    acc = llm_usage.account()
+    if acc and acc["left"] is not None:
+        add("credit", acc["left"] >= care["credit_alert_usd"], f"OpenRouter: ${acc['left']:.2f} left" + (" on the key" if acc["left_of"] == "key" else ""))
+    spent = (acc or {}).get("spent_today")
+    if spent is None:
+        spent = llm_usage.summary()["today"]["cost"]
+    if spent and (care["daily_spend_usd"] or acc):
+        add("spend", not care["daily_spend_usd"] or spent < care["daily_spend_usd"], f"model cost today: ${spent:.2f}")
     if signal_bot.bot.enabled():
-        add("signal", signal_bot.bot.running(), "Signal: " + ("running" if signal_bot.bot.running() else "NOT running"), alert=False)
+        add("signal", signal_bot.bot.running(), "Signal: " + ("running" if signal_bot.bot.running() else "NOT running"))
+    import workspace
+    if model_config.workspace_cfg.get("enabled") and workspace._state["net"]:
+        add("workspace", False, "the workspace can reach your home network: " + workspace._state["net"])
 
     if satellite.enabled():
         h = satellite.hub.status()

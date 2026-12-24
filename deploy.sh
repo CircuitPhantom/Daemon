@@ -88,9 +88,9 @@ fi
 # ── what is here, what is there ──
 shopt -s nullglob
 FILES=()
-for f in *.py *.html *.sh requirements*.txt MIGRATION.md; do
+for f in *.py *.html *.sh requirements*.txt MIGRATION.md workspace/Containerfile workspace/*.py; do
   [[ -f "$f" ]] || continue
-  [[ "$f" =~ ^[A-Za-z0-9._-]+$ ]] || { warn "skipping $f (odd name: a browser copy like \"name(1).py\"? delete or rename it)"; continue; }
+  [[ "$f" =~ ^(workspace/)?[A-Za-z0-9._-]+$ ]] || { warn "skipping $f (odd name: a browser copy like \"name(1).py\"? delete or rename it)"; continue; }
   FILES+=("$f")
 done
 ((${#FILES[@]})) || die "no files here. Run this in the folder with the downloaded files."
@@ -129,10 +129,15 @@ deploy_server() {
   ((DRY)) && { echo "   (dry run: nothing copied)"; return 0; }
   local stamp bk
   stamp="$(date +%Y%m%d-%H%M%S)"; bk="~/daemon-backups/deploy/$stamp"
-  remote "mkdir -p $bk/files && cd $RDIR && for f in ${CHANGED[*]:-}; do cp -a -- \"\$f\" $bk/files/; done; printf '%s\n' ${NEW[*]:-} > $bk/new.txt" \
+  remote "mkdir -p $bk/files && cd $RDIR && for f in ${CHANGED[*]:-}; do cp -a --parents -- \"\$f\" $bk/files/; done; printf '%s\n' ${NEW[*]:-} > $bk/new.txt" \
     || die "could not make the backup of the old files on the server"
   ok "old versions kept in $bk"
-  "${SCP[@]}" "${TODO[@]}" "$HOST:$RDIR/" || die "copy failed"
+  local top=() ws=(); for f in "${TODO[@]}"; do if [[ "$f" == workspace/* ]]; then ws+=("$f"); else top+=("$f"); fi; done
+  if ((${#top[@]})); then "${SCP[@]}" "${top[@]}" "$HOST:$RDIR/" || die "copy failed"; fi
+  if ((${#ws[@]})); then
+    remote "mkdir -p $RDIR/workspace" && "${SCP[@]}" "${ws[@]}" "$HOST:$RDIR/workspace/" || die "copy failed"
+    warn "the workspace image changed: run  python workspace_setup.py --rebuild  on the server"
+  fi
   ok "copied ${#TODO[@]} file(s)"
   local pys=(); for f in "${TODO[@]}"; do [[ "$f" == *.py ]] && pys+=("$f"); done
   if ((${#pys[@]})); then
