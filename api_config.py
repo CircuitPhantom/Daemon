@@ -14,6 +14,7 @@ import mcp_client
 import mcp_oauth
 import model_config
 import mytools
+import initiative
 import promises
 import settings_schema
 import triggers
@@ -340,6 +341,71 @@ def card_tick(request: Request, cid: str, body: dict = Body(...)):
     if not isinstance(body.get("index"), int) or not conversation.tick_card(cid, body["index"], body.get("done") is True):
         _bad("this card is not there any more", 404)
     return {"ok": True}
+
+
+@router.get("/api/workspace/view")
+def workspace_view(since: int = 0):
+    """The browser of the workspace, live. Waits up to a few seconds for the next picture."""
+    import workspace
+    return workspace.view(since)
+
+
+@router.post("/api/workspace/hold")
+def workspace_hold(request: Request, body: dict = Body(...)):
+    _own_page(request)
+    import workspace
+    try:
+        workspace.take(body.get("on") is True)
+    except ValueError as e:
+        _bad(str(e), 409)
+    return {"held": workspace.hold["on"]}
+
+
+@router.post("/api/workspace/hand")
+def workspace_hand(request: Request, body: dict = Body(...)):
+    """Your mouse and keyboard, while you have the browser. What you type is not logged and not shown to the model."""
+    _own_page(request)
+    import workspace
+    try:
+        workspace.hand(body)
+    except ValueError as e:
+        _bad(str(e), 409)
+    except OSError as e:
+        _bad(f"the browser did not answer ({type(e).__name__})", 502)
+    return {"ok": True}
+
+
+@router.get("/api/ideas")
+def ideas_get():
+    """What Daemon noticed by itself (initiative.py)."""
+    return initiative.view()
+
+
+@router.get("/api/ideas/here")
+def ideas_here(active: bool = False):
+    """An open dashboard: is there something to say now?"""
+    return {"idea": initiative.for_page(active)}
+
+
+@router.post("/api/ideas/look")
+def ideas_look(request: Request):
+    _own_page(request)
+    if initiative.mode() == "off":
+        _bad("it is switched off", 409)
+    n = len(initiative.look(force=True))
+    return {**initiative.view(), "found": n}
+
+
+@router.post("/api/ideas/{iid}")
+def ideas_judge(request: Request, iid: str, body: dict = Body(...)):
+    _own_page(request)
+    if not isinstance(body.get("good"), bool):
+        _bad("good must be true or false")
+    try:
+        initiative.judge(iid, body["good"])
+    except KeyError:
+        _bad("not found", 404)
+    return initiative.view()
 
 
 @router.get("/api/promises")

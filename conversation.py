@@ -21,6 +21,7 @@ from fastapi.responses import StreamingResponse
 
 import agent
 import announce
+import apps
 import cards
 import control
 import chats
@@ -36,7 +37,9 @@ import mcp_client
 import memstore
 import model_config
 import mytools
+import outside
 import phone_bridge
+import initiative
 import promises
 import reminders
 import scheduler
@@ -113,8 +116,8 @@ def system_msg(speak=False, text=""):
     content = model_config.system_prompt["content"]
     mem = memstore.prompt_block(_said_lately(text))
     desk = _desktop_hint()
-    old = "\n\n".join(x for x in (summary_block(), promises.prompt_block(), _open_reminders()) if x)
-    return {"role": "system", "content": content + ("\n\n" + desk if desk else "") + ("\n\n" + mem if mem else "") + ("\n\n" + old if old else "") + ("\n\n" + voice.voice_block() + _talk_block() if speak else "")}
+    old = "\n\n".join(x for x in (summary_block(), promises.prompt_block(), initiative.prompt_block(), _open_reminders()) if x)
+    return {"role": "system", "content": content + ("\n\n" + outside.RULE if outside.on() else "") + ("\n\n" + desk if desk else "") + ("\n\n" + mem if mem else "") + ("\n\n" + old if old else "") + ("\n\n" + voice.voice_block() + _talk_block() if speak else "")}
 
 
 def _talk_block():
@@ -123,6 +126,8 @@ def _talk_block():
     if "start_job" in on:
         b += ("\nWhen the user wants something that takes longer (research, comparing, reading several pages), start it with start_job, "
               "say so in a few words and go on talking: you will be told when it is done.")
+    b += ("\nWhen the user hangs up while you are still working on something, you finish it and your answer reaches them as a message on the "
+          "phone. So if they say they have to go, do not hold them up: say you will send it, and do it.")
     if "show_card" in on:
         b += ("\nThe user can see a screen while you talk. Put what is easier to see than to hear on it with show_card (timers, lists, "
               "tables, numbers, code, addresses) and do not read it out: say the point in a sentence. Update a card by using its title again.")
@@ -144,6 +149,10 @@ def activate(chat):
         pending.clear()
         last_spoken.clear()
     messages[:] = [system_msg()] + (chats.context_messages(chat) if chat else [])
+    outside.chat.clear()
+    for t in (chat["log"][-2:] if chat else []):          # what it had read there still counts (outside.py)
+        got = [(outside.source(x.get("name", ""), x.get("args"), x.get("output", "")), str(x.get("output", "")), x.get("name") in outside.PRIVATE) for x in t.get("tools") or []]
+        outside.chat.turns.append([x for x in got if x[0]])
     rev[0] += 1
 
 
@@ -172,7 +181,12 @@ def shrink_old_tool_output(keep_turns=2, max_chars=200, messages=messages):
         elif r == "tool" and seen >= keep_turns and isinstance(m, dict):
             c = m.get("content")
             if isinstance(c, str) and len(c) > max_chars:
-                m["content"] = c[:max_chars] + " …"
+                m["content"] = outside.cut(c, max_chars)
+        elif r == "assistant" and seen >= keep_turns:     # the page of an app it drew: long, and it can ask for it again
+            for x in (m.get("tool_calls") if isinstance(m, dict) else getattr(m, "tool_calls", None)) or []:
+                a = x.function.arguments
+                if x.function.name == "show_app" and isinstance(a, dict) and len(str(a.get("html") or "")) > 400:
+                    a["html"] = "(left out: call show_app with only the title to read it)"
 
 
 def _turns(msgs):
@@ -396,6 +410,44 @@ def show_card(kind, title, content, buttons=""):
     return "Stopped." if card["kind"] == "timer" and not card["seconds"] else "It is on the screen."
 
 
+def _on_page(card):
+    ctx = toolguard.current.get()
+    ctx["cards"][:] = [c for c in ctx["cards"] if c["id"] != card["id"]] + [card]
+    ctx["emit"]({"type": "card", "card": card})
+
+
+def show_app(title, html="", data="", edit=""):
+    """The show_app tool: an interactive page in the chat (apps.py)."""
+    ctx, t = toolguard.current.get(), outside.trace.get()
+    if not ctx or ctx.get("source") != "web" or not ctx.get("emit"):
+        return "Error: the user cannot see a screen here. Say it instead."
+    if title and not (html or data or edit):
+        try:
+            a = apps.load(apps.ident(" ".join(str(title).split())))
+            return f"The app {a['title']} as it is (version {a['version']}), its state: {json.dumps(a['state'], ensure_ascii=False)[:1500]}\n{a['html']}"
+        except KeyError:
+            pass
+    try:
+        a, how = apps.make(title, html, data, edit, outside=bool(t and t.seen), chat=cur["id"] if cur else "")
+    except ValueError as e:
+        return f"Error: {e}"
+    if how == "data":
+        ctx["emit"]({"type": "app_data", "id": a["id"], "data": a["data"]})
+        if any(c["id"] == a["id"] for t in (cur["log"][-6:] if cur else []) for c in t.get("cards") or []):
+            return "The app has the new data."
+    _on_page(apps.card(a))
+    return "It is on the screen. If it reports an error you hear of it with the next message."
+
+
+def show_mcp_app(server, tool, uri, page, meta, args, result):
+    """A tool of an MCP server brought its own interactive page."""
+    ctx = toolguard.current.get()
+    if not ctx or ctx.get("source") != "web" or not ctx.get("emit"):
+        return False
+    _on_page(apps.card(apps.record(server, tool, uri, page, meta, args, result)))
+    return True
+
+
 def tick_card(cid, index, done):
     """You ticked something on a list. It is saved with the chat, and the model hears of it with your next message."""
     log = cur["log"] if cur else []
@@ -418,7 +470,7 @@ def tick_card(cid, index, done):
 
 def ticks_note():
     return " ".join(f'On the card "{t["title"]}" the user ' + ", ".join(("ticked " if d else "unticked ") + f'"{x}"' for x, d in t["items"].items()) + "."
-                    for t in list(ticked.values()))
+                    for t in list(ticked.values())) + (" " if ticked and apps.changed else "") + apps.note()
 
 
 def _timer_rings(card):
@@ -454,7 +506,28 @@ def model_sees():
     return bool(c.get("vision_model")) or uploads.model_sees(llm.model_for(llm.kind.get()), "googleapis" in c["base_url"])
 
 
-running = {"cancel": None, "source": ""}        # the turn that holds the lock (for /stop)
+running = {"cancel": None, "source": "", "ctx": None, "spoken": None}        # the turn that holds the lock (for /stop)
+
+
+def hang_up(cancel=None):
+    """The call ended while Daemon was still working on what you asked: it goes on without you, and the answer comes on Signal.
+    False when there is nothing to finish (nothing runs, or the answer was already being said)."""
+    c, ctx = running["cancel"], running["ctx"]
+    if c is None or c.is_set() or ctx is None or (cancel is not None and cancel is not c) or not running["spoken"] or running["spoken"]() \
+            or not model_config.live_voice.get("finish", True):
+        return False
+    c.carry = True
+    ctx["source"] = "signal"                         # what it asks, shows or sends from now on goes to your phone
+    print("[call] you hung up: it is finished and sent to you")
+    return True
+
+
+def _carried(reply, failed, used):
+    if any(t["name"] == "call_me" for t in used):     # you asked to be called: that has happened
+        return
+    ok, info = scheduler.send_message("📞 " + (("That did not work: " if failed else "") + reply).strip())
+    if not ok:
+        print("[call] the answer could not be sent:", info)
 
 
 def stop_turn():
@@ -487,7 +560,7 @@ def _early_key(msgs, model, offered, tone, fid, ticks=""):
 
 
 def _offered():
-    return list(model_config.available_tools), ([reminder_done] if rem.open() else []) + memstore.tool_fns() + mytools.tool_fns() + mcp_client.tool_fns()
+    return list(model_config.available_tools), ([reminder_done] if rem.open() else []) + ([initiative.idea_feedback] if initiative.prompt_block() else []) + memstore.tool_fns() + mytools.tool_fns() + mcp_client.tool_fns()
 
 
 def think_early(text, tone="", fid=""):
@@ -523,7 +596,7 @@ def think_early(text, tone="", fid=""):
         lock.release()
 
 
-def turn_job(user_text, speak, emit, cancel, audio=None, lang="", attachments=None, problems=None, source="web", tone="", frame="", news=None, stream=False):
+def turn_job(user_text, speak, emit, cancel, audio=None, lang="", attachments=None, problems=None, source="web", tone="", frame="", news=None, stream=False, app=""):
     """Runs one turn (optionally transcribing `audio` first) and reports progress through emit().
 
     source: where it came from (web, signal, phone, voice). It decides where a file the model sends shows up and how
@@ -531,10 +604,12 @@ def turn_job(user_text, speak, emit, cancel, audio=None, lang="", attachments=No
     stream: the page can play the voice bit by bit (eleven_stream.py); the phone always can.
     tone: how it was said (voice_tone.py); with `audio` it is worked out here. frame: id of a picture from the live camera.
     """
+    if news is None:
+        initiative.heard()
     token = toolguard.current.set(None)
     kind = llm.kind.set("voice" if speak else "chat")
     try:
-        _turn(user_text, speak, emit, cancel, audio, lang, attachments, problems, source, tone, frame, news, stream)
+        _turn(user_text, speak, emit, cancel, audio, lang, attachments, problems, source, tone, frame, news, stream, app)
     finally:
         toolguard.current.reset(token)
         llm.kind.reset(kind)
@@ -582,10 +657,10 @@ def _running(cancel, source):
     try:
         yield
     finally:
-        running.update(cancel=None, source="")
+        running.update(cancel=None, source="", ctx=None, spoken=None)
 
 
-def _turn(user_text, speak, emit, cancel, audio, lang, attachments, problems, source, tone="", fid="", news=None, stream=False):
+def _turn(user_text, speak, emit, cancel, audio, lang, attachments, problems, source, tone="", fid="", news=None, stream=False, app=""):
     t_start = time.time()
     first = {}                                        # when the first words and the first audio were ready
     with lock, _running(cancel, source):
@@ -609,13 +684,15 @@ def _turn(user_text, speak, emit, cancel, audio, lang, attachments, problems, so
             return
         if news:
             user_text = f"(the timer \"{news['title']}\" rang)" if news["kind"] == "timer" else \
-                "(asking about something you wanted to do)" if news["kind"] == "promise" else "(on your screen)" if news["kind"] == "control" else f"(background job finished: {news['title']})"
+                "(asking about something you wanted to do)" if news["kind"] == "promise" else "(Daemon noticed something)" if news["kind"] == "idea" else "(on your screen)" if news["kind"] == "control" else f"(background job finished: {news['title']})"
         shown_user = user_text or (", ".join(a["name"] for a in attachments) if attachments else "(go on)")
         turn_no[0] += 1
         my_turn = turn_no[0]
         files_meta = [uploads.public(a) for a in attachments]
         ctx = {"source": source, "emit": emit, "out": [], "cards": [], "cancel": cancel}       # tools of this turn see it (toolguard.current)
         toolguard.current.set(ctx)                         # this thread runs only this turn
+        if speak and not news and source in ("web", "phone"):
+            running.update(ctx=ctx, spoken=lambda: "audio" in first)
         emit({"type": "user", "text": shown_user, "turn": my_turn, **({"files": files_meta} if files_meta else {}),
               **({"tone": tone} if tone else {}), **({"news": news["title"], "kind": news["kind"]} if news else {})})
         if tone:
@@ -642,7 +719,9 @@ def _turn(user_text, speak, emit, cancel, audio, lang, attachments, problems, so
                 drop_pending()
         if news:
             what = "A timer:" if news["kind"] == "timer" else f'The background job "{news["title"]}" is over. Its result:'
-            model_text = NEWS.format(what=what, text=news["text"]) if news["kind"] != "promise" else \
+            model_text = NEWS.format(what=what, text=news["text"]) if news["kind"] not in ("promise", "idea") else \
+                (f"[This is not from the user. You noticed this yourself, and it is a good moment to mention it: {news['text']}\n"
+                 "Say it now in one or two sentences, the way a friend says 'oh, by the way', and let them react.]") if news["kind"] == "idea" else \
                 (f"[This is not from the user. Earlier they said they would do this: {news['title']}. Ask them now, in one short friendly "
                  f"sentence, whether they got to it, like: {news['text']}]")
         user_msg = {"role": "user", "content": model_text}
@@ -663,6 +742,7 @@ def _turn(user_text, speak, emit, cancel, audio, lang, attachments, problems, so
             None if news or resume else _on_screen(user_text, cancel, source, attachments)
         if ticks and screen is None:
             ticked.clear()
+            apps.told()
             user_msg["content"] = f"({ticks})\n{user_msg['content']}"
         plain, frame = user_msg["content"], live_camera.get(fid)
         user_msg["content"], shown = _asides(plain, tone, frame)
@@ -672,6 +752,23 @@ def _turn(user_text, speak, emit, cancel, audio, lang, attachments, problems, so
         messages.append(user_msg)
         trim_history()
         start = next(i for i, m in enumerate(messages) if m is user_msg)   # trim_history may have moved it
+
+        said = [t["user"] for t in cur["log"][-2:] if t.get("user") and not t.get("news")] + ([user_text] if user_text else [])
+        asked = [m.get("content") for m in messages[1:start] if isinstance(m, dict) and role_of(m) == "assistant"]
+        track = outside.chat.begin(outside.said_now([] if news else said, str(asked[-1] or "") if asked else ""),
+                                   memstore.prompt_block(_said_lately()))
+        for a in attachments:
+            track.add("the file you sent", uploads.block(a, False))
+        if app:                                             # an app you tapped in wrote this message, not you
+            try:
+                a = apps.load(app)
+                if a.get("outside"):
+                    track.said[:] = said[:-1]
+                    track.add(f"the app {a['title']}", user_text)
+            except KeyError:
+                pass
+        if news and news["kind"] != "idea":                  # that one comes only from your own data
+            track.add("a background job" if news["kind"] == "job" else "a note", news["text"])
 
         speech_log, tagf = [], voice.TagFilter()
         tts_q = queue.Queue()
@@ -715,6 +812,10 @@ def _turn(user_text, speak, emit, cancel, audio, lang, attachments, problems, so
                             piece, carry, last = carry, "", True        # an effect at the very end of the reply is still played
                             tts_q.put(None)
                         raw = piece
+                        if getattr(cancel, "carry", False):         # you hung up: nobody is listening
+                            if piece is None:
+                                return
+                            continue
                         if piece is None and live and not cancel.is_set() and speech_log:
                             for pcm in live.finish(cancel):
                                 speech_log[-1]["end"] += len(pcm) / eleven_stream.BYTES
@@ -818,6 +919,8 @@ def _turn(user_text, speak, emit, cancel, audio, lang, attachments, problems, so
         except Exception as e:
             reply, thinking, used, failed = f"Error: {e}", "", [], True
             del messages[start:]
+        outside.chat.end(track)
+        outside.trace.set(None)
         complete = not cancel.is_set()
         for m in messages[start:]:                      # photos and screenshots were seen in this turn; they are not sent again with every later message
             if isinstance(m, dict) and m.get("images"):
@@ -852,6 +955,8 @@ def _turn(user_text, speak, emit, cancel, audio, lang, attachments, problems, so
                 if cancel.is_set():
                     print("[interrupted] after", len(speech_log), "spoken pieces")
         reply_shown = strip_tags(reply)
+        if getattr(cancel, "carry", False) and not cancel.is_set():
+            _carried(reply_shown, failed, used)
         print(f"[timing] first words after {rel('token')}, first audio after {rel('audio')}, model done after {t_llm - t_start:.1f} s, "
               f"all done after {now - t_start:.1f} s (model: {model}, tools: {len(used)})")
         out_files = list(ctx["out"])
@@ -899,6 +1004,8 @@ def stream_job(job):
                     return
                 yield _line(ev)
         finally:
+            if getattr(cancel, "carry", False):
+                return            # you hung up while it was working: it finishes that (hang_up)
             if not cancel.is_set():
                 cancel.when = time.time()
             cancel.set()          # the page stopped listening (Stop button, new message, closed tab)

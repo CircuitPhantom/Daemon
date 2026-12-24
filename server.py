@@ -9,6 +9,7 @@ the parts. The rest lives in:
   live_voice.py     live listening on the web call: end of turn, "mm-hmm", short sounds over the voice
   live_camera.py    what the camera shows during a web call
   speaker.py        whose voice it is: other voices are left out
+  initiative.py     Daemon speaks up by itself: what it noticed, when and where to say it
   announce.py       what Daemon tells you in the middle of a call (a job is done, a timer rang)
   cards.py          live cards: timers, lists, tables and charts next to what is said
   early.py          starts the answer while you may still be talking
@@ -33,6 +34,7 @@ from pydantic import BaseModel
 import agenda
 import agent  # noqa: F401  (tests reach it as server.agent)
 import announce
+import api_apps
 import api_config
 import api_data
 import api_settings
@@ -96,7 +98,7 @@ def _hook_start_job(task, title):
 
 tools.hooks.update(calendar=agenda.store, remind=_hook_remind, list_reminders=_hook_list_reminders,
                    cancel_reminder=_hook_cancel_reminder, send_message=scheduler.send_message, send_file=conv.send_file,
-                   call_me=lambda reason: conv.call_user(reason), start_job=_hook_start_job, show_card=conv.show_card,
+                   call_me=lambda reason: conv.call_user(reason), start_job=_hook_start_job, show_card=conv.show_card, show_app=conv.show_app, show_mcp_app=conv.show_mcp_app,
                    computer_cfg=lambda: (model_config.reload_if_changed(), dict(model_config.computer))[1], tz=scheduler.get_tz, vision=conv.model_sees,
                    app_aliases=lambda: (model_config.reload_if_changed(), model_config.app_aliases)[1],
                    spotify=lambda: (model_config.reload_if_changed(),
@@ -158,6 +160,7 @@ app.include_router(live_stt.router)
 app.include_router(live_camera.router)
 app.include_router(speaker.router)
 app.include_router(home.router)
+app.include_router(api_apps.router)
 app.include_router(control.router)
 
 # Libraries used by index.html: static/lib/{three,marked,highlight}.min.js and github-dark.min.css
@@ -190,7 +193,8 @@ def pwa_share_fallback():
 @app.get("/")
 def index():
     with open("index.html", encoding="utf-8") as f:
-        return HTMLResponse(f.read(), headers={"Cache-Control": "no-cache"})     # always check for a newer page
+        # no-cache: always check for a newer page. frame-src: an app in the chat (apps.py) must not send its frame to another address
+        return HTMLResponse(f.read(), headers={"Cache-Control": "no-cache", "Content-Security-Policy": "frame-src 'none'; object-src 'none'; frame-ancestors 'self'"})
 
 
 @app.get("/api/health")
@@ -215,6 +219,7 @@ class SayIn(BaseModel):
     text: str = ""
     speak: bool = True
     frame: str = ""                   # id of a live camera picture (live_camera.py)
+    app: str = ""                     # id of the app that sent this for you (apps.py)
     files: list[dict] = []            # photos and files: [{"name": "a.jpg", "data": "<base64>"}]
 
 
@@ -226,7 +231,7 @@ def say_stream(body: SayIn):
     if body.files and not recs and not text:
         msg = "; ".join(problems) or "no file could be used"
         return conv.stream_job(lambda emit, cancel: emit({"type": "error", "message": msg, "rev": conv.rev[0]}))
-    return conv.stream_job(lambda emit, cancel: conv.turn_job(text, body.speak, emit, cancel, attachments=recs, problems=problems, frame=body.frame))
+    return conv.stream_job(lambda emit, cancel: conv.turn_job(text, body.speak, emit, cancel, attachments=recs, problems=problems, frame=body.frame, app=body.app))
 
 
 def _float32(data):
@@ -253,6 +258,8 @@ def talk_news(voice: str = ""):
 @app.post("/api/call/{what}")
 def call_state(what: str):
     """The page is in a call: on (every few seconds) / off. -> is there something to tell?"""
+    if what == "finish":                                  # you are about to hang up while it works on something
+        return {"finishes": conv.hang_up()}
     if what == "on":
         announce.present("web")
     else:
@@ -342,6 +349,7 @@ phone_bridge.backend.news = lambda emit, cancel: conv.news_turn(emit, cancel, so
 phone_bridge.backend.transcribe = lambda audio: voice.transcribe(audio)
 phone_bridge.backend.speak = lambda text: voice.phone_speak(text)
 phone_bridge.backend.heard = interrupts.mark_heard
+phone_bridge.backend.hang_up = conv.hang_up
 
 # ---------- laptop agent (daemon-agent.py): microphone + desktop tools live on another computer ----------
 tools.remote["call"] = lambda name, args: satellite.hub.call(name, args)

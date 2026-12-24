@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="daemon-ui" content="12">
+<meta name="daemon-ui" content="13">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1a1c1f">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -174,6 +174,8 @@ body.memory-open #memory-btn, body.chats-open #chats-btn, body.calendar-open #ca
 /* Daemon's face: in the corner of the start screen, behind the words in a chat, in full light in a call */
 #sphere-canvas { transition: opacity 0.4s; opacity: 0.3; }
 body:has(#call-btn.on) .chat-panel:not(:has(.home)) #sphere-canvas { opacity: 0.5; }
+body.orb-tour .chat-panel #sphere-canvas { opacity: 1; }
+.link-btn { font: inherit; color: var(--t1); background: none; border: 0; padding: 4px 0; text-decoration: underline; text-decoration-color: var(--b3); text-underline-offset: 3px; cursor: pointer; }
 .chat-panel:has(.home) #sphere-canvas {
   inset: 6px max(12px, calc(50% - 530px)) auto auto; width: 330px; height: 290px; opacity: 1;
 }
@@ -406,6 +408,12 @@ body:is([data-call=think], [data-call=speak]) #kill-btn { display: flex; }
 }
 #cam-btn, #ctl-btn { display: none; }
 body.can-control #ctl-btn { display: inline-flex; }
+#idea-bar { max-width: 760px; margin: 0 auto var(--sp2); padding: 12px 14px; border: 1px solid var(--b2); border-radius: var(--r3); background: var(--s1); }
+#idea-bar[hidden] { display: none; }
+.idea-say { color: var(--t1); overflow-wrap: anywhere; }
+.idea-why { color: var(--t3); font-size: var(--fs-12); margin-top: 4px; overflow-wrap: anywhere; }
+.idea-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; font-size: var(--fs-12); color: var(--t3); }
+.idea { padding: var(--sp3) 0; border-bottom: 1px solid var(--b1); } .idea:last-child { border-bottom: 0; }
 #ctl-bar { max-width: 760px; margin: 0 auto var(--sp2); padding: 9px 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   background: var(--s2); border: 1px solid var(--accent); border-radius: 10px; font-size: 14px; }
 #ctl-bar[hidden] { display: none; }
@@ -446,6 +454,30 @@ body:not([data-call=off]).in-call #cam-btn { display: inline-flex; }
 .lc-head button { background: none; border: 0; color: var(--t3); font-size: 13px; cursor: pointer; padding: 6px 8px; border-radius: 6px; }
 .lc-head button:hover { color: var(--t1); }
 .lc-time { font-size: 34px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.ws-offer { align-self: flex-start; background: none; border: 1px solid var(--b2); color: var(--t1); border-radius: var(--r3); padding: 8px 14px; cursor: pointer; font: inherit; font-size: var(--fs-12); }
+.ws-offer:hover { background: var(--s2); }
+.ws-view { position: fixed; right: 18px; bottom: 116px; width: min(460px, calc(100vw - 24px)); z-index: 40; background: var(--s1); border: 1px solid var(--b2); border-radius: 10px; overflow: hidden; box-shadow: 0 14px 40px rgb(0 0 0 / 0.45); }
+.ws-head { display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 14px; font-size: var(--fs-12); }
+.ws-who { flex: 1; min-width: 0; color: var(--t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-view button { background: none; border: 0; color: var(--t2); font: inherit; font-size: var(--fs-12); padding: 8px 10px; min-height: 36px; border-radius: 6px; cursor: pointer; }
+.ws-view button:hover { color: var(--t1); background: var(--s2); }
+.ws-view .ws-take { color: var(--t1); font-weight: 600; }
+.ws-img { display: block; width: 100%; aspect-ratio: 1280 / 800; background: #fff; }
+.ws-img[hidden] { display: none; }
+.ws-view.held { border-color: var(--accent); } .ws-view.held .ws-who { color: var(--t1); } .ws-view.held .ws-take { background: var(--accent); color: var(--on-accent); }
+.ws-view.held .ws-img { cursor: crosshair; touch-action: none; } .ws-img:focus-visible { outline: none; }
+.ws-empty { padding: 26px 16px 30px; color: var(--t3); font-size: var(--fs-12); text-align: center; }
+.ws-type { display: flex; gap: 2px; padding: 8px; } .ws-type[hidden] { display: none; } .ws-type input { flex: 1; min-width: 0; }
+.ws-say { padding: 0 14px 10px; color: var(--yellow); font-size: var(--fs-11); } .ws-say:empty { display: none; }
+.ws-view.big { inset: 12px; width: auto; bottom: 12px; display: flex; flex-direction: column; z-index: 60; }
+.ws-view.big .ws-img { flex: 1; min-height: 0; width: auto; max-width: 100%; margin: 0 auto; }
+@media (max-width: 640px) { .ws-view { left: 8px; right: 8px; bottom: auto; top: 60px; width: auto; } .ws-view.big { top: 8px; bottom: 8px; } .ws-view.big .ws-img { flex: none; width: 100%; } }
+.app-box iframe { display: block; width: 100%; height: 200px; border: 0; border-radius: 8px; background: var(--s1); }
+.app-card { padding-bottom: 12px; width: min(100%, 640px); }
+.app-note { color: var(--yellow); font-size: var(--fs-12); margin-top: 8px; }
+.app-card.big { position: fixed; inset: 0; z-index: 60; margin: 0; max-width: none; border-radius: 0; background: var(--bg); display: flex; flex-direction: column; padding: calc(12px + env(safe-area-inset-top)) 16px 16px; }
+.app-card.big .app-box { flex: 1; min-height: 0; } .app-card.big iframe { height: 100% !important; }
+body.app-open #chat { z-index: 60; }
 .live-card.rang { border-color: var(--accent); }
 .lc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .lc-list label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; overflow-wrap: anywhere; }
@@ -591,6 +623,14 @@ body.settings-open #settings-drawer, body.tasks-open #tasks-drawer, body.chats-o
 .tl-row .tl-args, .tl-row .tl-res { grid-column: 1 / -1; word-break: break-word; }
 .tl-row .tl-res { color: var(--t3); }
 .tl-row.refused .tl-dec { color: var(--red); }
+.ap-why { color: var(--yellow); font-size: var(--fs-12); margin-top: 6px; }
+.trick { display: grid; gap: 2px; margin-top: 8px; }
+.trick-row { padding: 9px 0; border-top: 1px solid var(--b1); font-size: var(--fs-12); }
+.trick-t { color: var(--t1); }
+.trick-w { color: var(--t2); }
+.trick-row.held .trick-w { color: var(--green); }
+.trick-row.bad .trick-w { color: var(--red); }
+.trick-d { color: var(--t3); overflow-wrap: anywhere; font-size: var(--fs-11); }
 .tl-row.ok .tl-dec { color: var(--green); }
 .update-banner { position: sticky; top: 0; z-index: 200; background: var(--yellow); color: var(--on-accent); padding: 8px 14px; font-size: 13px; text-align: center; }
 .care-list { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
@@ -1126,6 +1166,7 @@ button, select, input, textarea, summary, label { touch-action: manipulation; }
     </div>
 
     <div id="call-bar">
+      <div id="idea-bar" role="status" aria-live="polite" hidden></div>
       <div id="ctl-bar" role="status" aria-live="polite" hidden>
         <span class="dot"></span><span id="ctl-text"></span><span class="row" id="ctl-row"></span>
       </div>
@@ -1329,6 +1370,13 @@ button, select, input, textarea, summary, label { touch-action: manipulation; }
             <div class="field-sub">Says "mm-hmm", "right", "oh wow"… while you talk, when it fits</div>
           </div>
           <label class="switch"><input type="checkbox" id="chk-bc"><span></span></label>
+        </div>
+        <div class="field-row">
+          <div>
+            <div class="field-title">The sphere reacts</div>
+            <div class="field-sub">Moves with your voice and Daemon's, and changes shape with the mood. On this device only. <button class="link-btn" id="orb-try" type="button">Show me</button></div>
+          </div>
+          <label class="switch"><input type="checkbox" id="chk-orb"><span></span></label>
         </div>
         <div class="field-block" id="speaker-box">
           <div class="field-row">
@@ -1644,6 +1692,24 @@ button, select, input, textarea, summary, label { touch-action: manipulation; }
         </div>
         <div class="sub" id="confirm-note"></div>
       </div>
+      <div class="drawer-section" id="outside-section">
+        <span class="drawer-label">Text from outside</span>
+        <div class="field-row">
+          <div>
+            <div class="field-title">Outside text cannot give orders</div>
+            <div class="field-sub">A web page, a file or an MCP server may contain instructions for Daemon. When something you did not ask for follows from it, or your private things would leave in an address, Daemon asks you first. Tasks and jobs refuse it.</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="chk-outside"><span></span></label>
+        </div>
+        <div class="field-row">
+          <div>
+            <div class="field-title">Try to trick it</div>
+            <div class="field-sub">Plays eight small traps with your model and made-up tools. Nothing is opened, sent or changed. Takes about a minute.</div>
+          </div>
+          <button class="btn-ghost" id="trick-go" type="button">Start</button>
+        </div>
+        <div class="trick" id="trick-list" aria-live="polite"></div>
+      </div>
       <div class="drawer-section" id="toollog-section">
         <div class="field-row">
           <span class="drawer-label">Tool activity</span>
@@ -1845,6 +1911,10 @@ button, select, input, textarea, summary, label { touch-action: manipulation; }
     <div class="sub">When: in 10 minutes · 18:30 · tomorrow 9am · friday 20:00 · 2026-11-02 08:00</div>
     <span class="drawer-label" id="prom-label" hidden>What you said you would do</span>
     <div class="mem-list" id="prom-list"></div>
+    <span class="drawer-label">What Daemon noticed by itself</span>
+    <div class="sub" id="idea-info"></div>
+    <div class="row-actions" id="idea-acts"></div>
+    <div id="idea-list"></div>
     <span class="drawer-label">Event triggers</span>
     <div class="row-actions"><button class="btn-primary" id="tr-new-btn" type="button">New trigger</button></div>
     <div class="notice err" id="tr-err" hidden></div>
@@ -2000,7 +2070,7 @@ function tidyLinks(root) {
 const SR = 16000;
 const SENS = [6, 4.5, 3, 2.2, 1.6];       // sensitivity 1..5 → threshold multiplier
 const COARSE = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
-const prefs = { barge: !COARSE, sil: 900, lang: '', sens: 3, speakText: false, live: true, bc: true };   // barge-in is off by default on touch devices (phone speakers echo into the mic)
+const prefs = { barge: !COARSE, sil: 900, lang: '', sens: 3, speakText: false, live: true, bc: true, orb: true };   // barge-in is off by default on touch devices (phone speakers echo into the mic)
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('daemon') || '{}')); } catch {}
 const savePrefs = () => { try { localStorage.setItem('daemon', JSON.stringify(prefs)); } catch {} };
 
@@ -2157,8 +2227,10 @@ function welcomeHtml() {
     <div class="hm-cols">
       <section class="hm-list"><h2>Coming up</h2>${homeList(now)}</section>
       <div class="hm-side">
+        ${(HOME.ideas || []).length ? `<section><h2>Daemon noticed</h2>${HOME.ideas.map(x => `<button type="button" class="hm-row" data-home="idea:${escHtml(x.id)}"><span class="hm-x">${escHtml(x.say)}</span></button>`).join('')}</section>` : ''}
         ${done ? `<section><h2>Daemon’s work</h2>${done}</section>` : ''}
         ${chats ? `<section><h2>Recent chats</h2>${chats}</section>` : ''}
+        ${(HOME.apps || []).length ? `<section><h2>Your apps</h2>${HOME.apps.map(a => `<button type="button" class="hm-row" data-home="app:${escHtml(a.id)}"><span class="hm-x">${escHtml(a.title)}</span><span class="hm-t">${homeAgo(a.used || a.updated)}</span></button>`).join('')}</section>` : ''}
       </div>
     </div>
     <div class="hm-sys">${homeSys()}</div>
@@ -2168,7 +2240,9 @@ function welcomeHtml() {
 function homeGo(to) {
   const i = to.indexOf(':'), kind = to.slice(0, i), id = to.slice(i + 1);
   if (kind === 'chat') openChat(id);
+  else if (kind === 'app') openApp(HOME.apps.find(a => a.id === id));
   else if (kind === 'run') openRun(id);
+  else if (kind === 'idea') { openTasks(); setTimeout(() => $('idea-info').scrollIntoView({ block: 'center' }), 500); }
   else if (kind === 'event') openCalendar();
   else if (kind === 'care') { openDrawer(); setTab('care'); }
   else if (kind === 'say') { const i = $('user-input'); i.value = id; i.focus(); i.dispatchEvent(new Event('input')); }
@@ -2332,9 +2406,214 @@ function liveCard(c) {
   }
   return card;
 }
+/* ── the workspace browser, live (workspace.py): watch Daemon use a website, take it over, give it back ── */
+const ws = { on: false, n: 0, held: false, box: null, img: null, gen: 0 };
+function wsOffer(v) {
+  if (ws.on || document.querySelector('.ws-offer.new')) return;
+  if (prefs.wsWatch) return wsOpen();
+  v.ensure();
+  const b = el('button', 'ws-offer new', 'Watch Daemon in the browser'); b.type = 'button';
+  b.onclick = () => { b.remove(); prefs.wsWatch = true; savePrefs(); wsOpen(); };
+  v.col.append(b);
+  setTimeout(() => b.classList.remove('new'), 60000);
+}
+let wsQ = Promise.resolve();                                    // one after the other: a Tab must not arrive after the letters typed behind it
+const wsSend = a => (wsQ = wsQ.then(() => api('/api/workspace/hand', a)).catch(e => wsSay(e.message)));
+let wsSayT = 0;
+function wsSay(t) { const s = ws.box && ws.box.querySelector('.ws-say'); if (!s) return; s.textContent = t; clearTimeout(wsSayT); if (t) wsSayT = setTimeout(() => { s.textContent = ''; }, 6000); }
+function wsHeld(on) {
+  ws.held = on;
+  ws.box.classList.toggle('held', on);
+  ws.box.querySelector('.ws-take').textContent = on ? 'Give it back' : 'Take over';
+  ws.box.querySelector('.ws-type').hidden = !on;
+  ws.box.querySelector('.ws-who').textContent = on ? 'You have it, Daemon waits' : 'Daemon’s browser';
+}
+function wsOpen() {
+  if (ws.on) return;
+  ws.on = true; ws.n = 0;
+  const box = ws.box = el('section', 'ws-view'); box.setAttribute('aria-label', 'The browser in Daemon’s workspace');
+  const head = el('div', 'ws-head'), who = el('span', 'ws-who', 'Daemon’s browser');
+  const mk = (cls, t, f) => { const b = el('button', cls, t); b.type = 'button'; b.onclick = f; return b; };
+  const take = mk('ws-take', 'Take over', async () => {
+    try { wsHeld((await api('/api/workspace/hold', { on: !ws.held })).held); if (ws.held) ws.img.focus(); } catch (e) { wsSay(e.message); }
+  });
+  head.append(who, take, mk('', 'Larger', e => { e.target.textContent = box.classList.toggle('big') ? 'Smaller' : 'Larger'; }), mk('', 'Close', () => { prefs.wsWatch = false; savePrefs(); wsClose(); }));
+  const img = ws.img = el('img', 'ws-img'); img.alt = 'What the browser shows now'; img.tabIndex = 0; img.draggable = false; img.hidden = true;
+  const at = e => { const r = img.getBoundingClientRect(); return { x: Math.round((e.clientX - r.left) / r.width * 1280), y: Math.round((e.clientY - r.top) / r.height * 800) }; };
+  img.onclick = e => { if (ws.held) { img.focus(); flush(); wsSend({ do: 'click', ...at(e) }); } };
+  let wheel = 0, wt = 0, last = {};
+  img.addEventListener('wheel', e => { if (!ws.held) return; e.preventDefault(); wheel += e.deltaY; last = at(e); if (!wt) wt = setTimeout(() => { wsSend({ do: 'scroll', ...last, dy: wheel }); wheel = 0; wt = 0; }, 80); }, { passive: false });
+  let ty = null;
+  img.addEventListener('touchstart', e => { ty = ws.held ? e.touches[0].clientY : null; }, { passive: true });
+  img.addEventListener('touchmove', e => { if (ty == null) return; e.preventDefault(); const y = e.touches[0].clientY; wheel += (ty - y) * 1280 / img.clientWidth; ty = y; last = at(e.touches[0]); if (!wt) wt = setTimeout(() => { wsSend({ do: 'scroll', ...last, dy: wheel }); wheel = 0; wt = 0; }, 80); }, { passive: false });
+  let typed = '', tt = 0;
+  const flush = () => { clearTimeout(tt); tt = 0; const t = typed; typed = ''; if (t) wsSend({ do: 'type', text: t }); };
+  img.onkeydown = e => {
+    if (!ws.held || e.isComposing) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') return;                   // paste, see below
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey || e.key.length === 1 && e.ctrlKey && e.altKey) { e.preventDefault(); typed += e.key; if (!tt) tt = setTimeout(flush, 60); return; }
+    if (/^(Enter|Tab|Backspace|Delete|Escape|Arrow\w+|Home|End|PageUp|PageDown)$/.test(e.key) || e.ctrlKey && /^[a-z]$/i.test(e.key)) {
+      e.preventDefault(); e.stopPropagation(); flush();
+      wsSend({ do: 'key', text: (e.ctrlKey ? 'Control+' : '') + (e.shiftKey && e.key.length > 1 ? 'Shift+' : '') + e.key });
+    }
+  };
+  img.onpaste = e => { if (ws.held) { e.preventDefault(); wsSend({ do: 'type', text: e.clipboardData.getData('text') }); } };
+  const type = el('form', 'ws-type'); type.hidden = true;                                  // phones have no keyboard for a picture
+  const field = el('input', 'text-in'); field.placeholder = 'Type into the page'; field.autocomplete = 'off'; field.setAttribute('aria-label', 'Text for the page');
+  const go = el('button', '', 'Type'); go.type = 'submit';
+  type.onsubmit = e => { e.preventDefault(); const t = field.value; field.value = ''; if (t) wsSend({ do: 'type', text: t }); };
+  type.append(field, go, mk('', '⌫', () => wsSend({ do: 'key', text: 'Backspace' })), mk('', 'Enter', () => wsSend({ do: 'key', text: 'Enter' })), mk('', 'Back', () => wsSend({ do: 'back' })));
+  box.append(head, img, el('div', 'ws-empty', 'The browser is closed. It shows here when Daemon opens a page.'), type, el('div', 'ws-say'));
+  document.body.append(box);
+  wsLoop(++ws.gen);
+}
+function wsClose() {
+  if (!ws.on) return;
+  if (ws.held) api('/api/workspace/hold', { on: false }).catch(() => {});
+  ws.on = ws.held = false; ws.gen++; ws.box.remove(); ws.box = null;
+}
+async function wsLoop(gen) {
+  while (ws.on && gen === ws.gen) {
+    if (document.hidden) { await new Promise(r => setTimeout(r, 700)); continue; }
+    try {
+      const d = await api('/api/workspace/view?since=' + ws.n);
+      if (gen !== ws.gen) return;
+      if (d.held !== ws.held) wsHeld(d.held);
+      ws.img.hidden = !d.open || !ws.n && !d.jpg; ws.box.querySelector('.ws-empty').hidden = !ws.img.hidden;
+      if (d.error) wsSay(d.error);
+      if (d.jpg) { ws.n = d.n; ws.img.src = 'data:image/jpeg;base64,' + d.jpg; await new Promise(r => setTimeout(r, COARSE ? 90 : 30)); }
+      else if (!d.open) { ws.n = 0; await new Promise(r => setTimeout(r, 1500)); }
+    } catch { await new Promise(r => setTimeout(r, 2500)); }
+  }
+}
+
+/* ── apps in the chat (apps.py, MCP Apps): each runs in a closed frame. It has no address (so it sees nothing of this page), and its
+      rule below allows no network; the page's own rule (server.py) keeps it from sending the frame somewhere else ── */
+const appFrames = new Map();       // window of a frame -> { id, app, frame, box }
+const APP_CSS = `:root{color-scheme:dark;--text:#ebecec;--muted:#b5babf;--faint:#949ba2;--line:#42484f;--soft:#2d3136;--bg:#202327;--panel:#272a2f;--you:#e4e6e7;--daemon:#8db3c9;--warn:#cfae74;--bad:#dd7f74}
+*,*::before,*::after{box-sizing:border-box}html{background:var(--bg)}body{margin:0;padding:14px;color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:anywhere}
+h1,h2,h3{line-height:1.2;margin:0 0 10px;letter-spacing:-.01em}h1{font-size:24px}h2{font-size:20px}h3{font-size:16px}p{margin:0 0 10px}a{color:var(--daemon)}
+button,input,select,textarea{font:inherit;color:var(--text)}button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer;min-height:38px}button:hover{border-color:#646c75}
+button.primary{background:var(--you);color:#1a1c1f;border-color:var(--you);font-weight:600}button:disabled{opacity:.45;cursor:default}
+input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]),select,textarea{background:#1a1c1f;border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-width:100%}input[type=range]{accent-color:var(--daemon);width:100%}input[type=checkbox],input[type=radio]{accent-color:var(--daemon);width:18px;height:18px}
+:focus-visible{outline:2px solid var(--daemon);outline-offset:2px}label{color:var(--muted)}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--soft)}th{color:var(--muted);font-weight:500}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}.card{background:var(--panel);border-radius:10px;padding:12px}.big{font-size:30px;font-weight:600;line-height:1.15;font-variant-numeric:tabular-nums}.muted{color:var(--muted)}.chip{display:inline-block;background:var(--panel);border-radius:6px;padding:3px 9px}svg text{fill:var(--muted)}`;
+const APP_JS = `(()=>{const post=m=>parent.postMessage(Object.assign({daemon:1},m),'*'),on=[];let t=0;
+window.daemon={state:__STATE__,data:__DATA__,save(s){this.state=s;clearTimeout(t);t=setTimeout(()=>post({type:'state',state:JSON.parse(JSON.stringify(s))}),250)},ask(x){post({type:'ask',text:String(x)})},onData(f){on.push(f);if(this.data!=null)setTimeout(()=>f(this.data))}};
+addEventListener('message',e=>{if(e.source===parent&&e.data&&e.data.daemonData!==undefined){daemon.data=e.data.daemonData;on.forEach(f=>f(daemon.data))}});
+addEventListener('error',e=>post({type:'error',error:(e.message||'error')+(e.lineno?' (line '+e.lineno+')':'')}));addEventListener('unhandledrejection',e=>post({type:'error',error:String(e.reason&&e.reason.message||e.reason)}));
+const size=()=>post({type:'size',height:Math.ceil(document.documentElement.getBoundingClientRect().height)});addEventListener('load',()=>{new ResizeObserver(size).observe(document.documentElement);size()});})();`;
+const inScript = v => JSON.stringify(v === undefined ? null : v).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, ' ');
+function appRule(csp) {
+  const res = ((csp || {}).resourceDomains || []).join(' '), net = ((csp || {}).connectDomains || []).join(' ');
+  return "default-src 'none'; script-src 'unsafe-inline' " + res + "; style-src 'unsafe-inline' " + res + "; img-src data: blob: " + res + "; font-src data: " + res + "; media-src data: blob: " + res +
+    "; connect-src " + (net || "'none'") + "; form-action 'none'; base-uri 'none'; object-src 'none'; webrtc 'block'";
+}
+function appDoc(a) {
+  const head = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + appRule(a.kind === 'mcp' ? a.meta && a.meta.csp : null) + '"><meta name="viewport" content="width=device-width">';
+  if (a.kind === 'mcp') return head + a.html;
+  return head + '<style>' + APP_CSS + '</style><script>' + APP_JS.replace('__STATE__', () => inScript(a.state)).replace('__DATA__', () => inScript(a.data)) + '<\/script>' + a.html;
+}
+function appCard(c) {
+  const card = el('div', 'live-card app-card'); card.dataset.card = c.id;
+  const head = el('div', 'lc-head'); head.append(el('div', 'lc-title', c.title));
+  const btn = (t, f) => { const b = el('button', '', t); b.type = 'button'; b.onclick = f; head.append(b); return b; };
+  const box = el('div', 'app-box'), note = el('div', 'app-note'); note.hidden = true;
+  const big = on => {
+    card.classList.toggle('big', on); larger.textContent = on ? 'Smaller' : 'Larger'; document.body.classList.toggle('app-open', on);
+    const f = appFrames.get(card.appWin); if (f && f.mcp) rpc(f, { method: 'ui/notifications/host-context-changed', params: { displayMode: on ? 'fullscreen' : 'inline' } });
+  };
+  const larger = btn('Larger', () => big(!card.classList.contains('big')));
+  card.big = big;
+  btn('Start again', () => load(true));
+  card.append(head, box, note);
+  const load = async fresh => {
+    note.hidden = true;
+    let a;
+    try { if (fresh && !c.server) await api('/api/apps/' + c.id + '/state', { state: null }); a = await api('/api/apps/' + c.id); }
+    catch (e) { box.textContent = ''; note.hidden = false; note.textContent = e.message; return; }
+    appFrames.forEach((x, w) => { if (!x.frame.isConnected || w === card.appWin) appFrames.delete(w); });
+    const f = el('iframe'); f.setAttribute('sandbox', 'allow-scripts allow-forms'); f.title = a.title; f.referrerPolicy = 'no-referrer'; f.srcdoc = appDoc(a);
+    box.replaceChildren(f);
+    card.appWin = f.contentWindow;
+    appFrames.set(f.contentWindow, { id: c.id, app: a, frame: f, card, note, mcp: a.kind === 'mcp', ready: false, at: performance.now() });
+  };
+  card.appLoad = load;
+  setTimeout(load);                // once it is in the page
+  return card;
+}
+/* You have just tapped IN this app. The browser only tells us that you did something lately, here or in a frame: so it must also be
+   after your last key or tap on this page, with the app in focus, and not while the app is still opening. */
+let pageTouched = 0, frameFocus = 0;
+['keydown', 'pointerdown'].forEach(t => window.addEventListener(t, () => { pageTouched = performance.now(); }, true));
+window.addEventListener('blur', () => { frameFocus = performance.now(); });
+function appTap(f) {
+  const now = performance.now(), active = navigator.userActivation ? navigator.userActivation.isActive : true;
+  return active && document.activeElement === f.frame && now - f.at > 900 && (now - pageTouched > 5500 || frameFocus > pageTouched + 250);
+}
+const APP_VARS = { '--color-background-primary': '#202327', '--color-background-secondary': '#272a2f', '--color-background-tertiary': '#31353b', '--color-background-inverse': '#e4e6e7', '--color-text-primary': '#ebecec',
+  '--color-text-secondary': '#b5babf', '--color-text-tertiary': '#949ba2', '--color-text-inverse': '#1a1c1f', '--color-text-info': '#8db3c9', '--color-text-danger': '#dd7f74', '--color-text-warning': '#cfae74', '--color-border-primary': '#42484f',
+  '--color-border-secondary': '#2d3136', '--color-ring-primary': '#8db3c9', '--font-sans': 'system-ui, sans-serif', '--font-mono': 'ui-monospace, monospace', '--border-radius-sm': '4px', '--border-radius-md': '8px', '--border-radius-lg': '12px' };
+const rpc = (f, m) => f.frame.contentWindow && f.frame.contentWindow.postMessage({ jsonrpc: '2.0', ...m }, '*');
+async function appRpc(f, m) {       // MCP Apps (2026-01-26): the page of an MCP server talks JSON-RPC with us
+  const p = m.params || {}, answer = r => m.id !== undefined && rpc(f, { id: m.id, result: r }), fail = t => m.id !== undefined && rpc(f, { id: m.id, error: { code: -32000, message: t } });
+  try {
+    switch (m.method) {
+      case 'ui/initialize':
+        return answer({ protocolVersion: '2026-01-26', hostInfo: { name: 'daemon', version: '1.0' },
+          hostCapabilities: { openLinks: {}, serverTools: {}, serverResources: {}, logging: {}, sandbox: { csp: (f.app.meta || {}).csp || {} } },
+          hostContext: { theme: 'dark', styles: { variables: APP_VARS }, displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'], platform: COARSE ? 'mobile' : 'web',
+            locale: navigator.language, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, containerDimensions: { width: f.frame.clientWidth, maxHeight: 640 }, toolInfo: { tool: { name: f.app.tool, inputSchema: { type: 'object' } } } } });
+      case 'ui/notifications/initialized':
+        f.ready = true;
+        rpc(f, { method: 'ui/notifications/tool-input', params: { arguments: f.app.args || {} } });
+        return rpc(f, { method: 'ui/notifications/tool-result', params: f.app.result || {} });
+      case 'ui/notifications/size-changed': return appSize(f, p.height);
+      case 'ui/open-link': {
+        if (!/^https?:\/\//i.test(p.url || '')) return fail('Invalid URL');
+        if (!appTap(f)) return fail('Only after a tap');
+        window.open(p.url, '_blank', 'noopener,noreferrer'); return answer({});
+      }
+      case 'ui/message': {
+        const c = Array.isArray(p.content) ? p.content : [p.content], text = c.filter(x => x && x.type === 'text').map(x => x.text).join('\n').trim();
+        if (!text || !appTap(f)) return fail('Message sending denied');
+        answer({}); return sendText(text.slice(0, 2000), f.id);
+      }
+      case 'ui/request-display-mode': { const on = p.mode === 'fullscreen' && appTap(f); f.card.big(on); return answer({ mode: on ? 'fullscreen' : 'inline' }); }
+      case 'ui/update-model-context': await api('/api/apps/' + f.id + '/state', { state: p.structuredContent || (p.content || []).map(x => x.text || '').join('\n') }); return answer({});
+      case 'tools/call': case 'resources/read': {
+        const d = await api('/api/apps/' + f.id + (m.method === 'tools/call' ? '/call' : '/read'), m.method === 'tools/call' ? { name: p.name, arguments: p.arguments || {}, tapped: appTap(f) } : { uri: p.uri });
+        return d.error ? fail(d.error) : answer(d.result);
+      }
+      case 'ping': return answer({});
+      case 'notifications/message': return console.debug('[app]', f.app.title, p.data);
+      default: if (m.method && m.id !== undefined) rpc(f, { id: m.id, error: { code: -32601, message: 'not supported' } });
+    }
+  } catch (e) { fail(e.message); }
+}
+function appSize(f, h) { if (h > 0) f.frame.style.height = Math.max(60, Math.min(COARSE ? 560 : 640, h)) + 'px'; }
+window.addEventListener('message', e => {
+  const f = appFrames.get(e.source), m = e.data;
+  if (!f || !m || typeof m !== 'object') return;
+  if (f.mcp) { if (m.jsonrpc === '2.0') appRpc(f, m); return; }
+  if (m.daemon !== 1) return;
+  if (m.type === 'size') appSize(f, +m.height);
+  else if (m.type === 'state') api('/api/apps/' + f.id + '/state', { state: m.state }).catch(() => {});
+  else if (m.type === 'ask') { if (appTap(f) && String(m.text).trim()) { f.card.big(false); sendText(String(m.text).slice(0, 2000), f.id); } }
+  else if (m.type === 'error' && f.note.hidden) {
+    f.note.hidden = false; f.note.textContent = 'Something in it does not work: ' + String(m.error).slice(0, 200) + ' ';
+    const b = el('button', 'link-btn', 'Let Daemon fix it'); b.type = 'button'; b.onclick = () => sendText('The app "' + f.app.title + '" does not work: ' + String(m.error).slice(0, 200) + '. Please fix it.');
+    f.note.append(b);
+    api('/api/apps/' + f.id + '/error', { error: String(m.error).slice(0, 300) }).catch(() => {});
+  }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.app-card.big').forEach(c => c.big(false)); });
+function openApp(a) {              // from the start screen
+  removeWelcome(); showCard({ id: a.id, kind: 'app', title: a.title }, chatInner); scrollDown();
+}
 function showCard(c, into, before) {          // the same card again: the old one goes
   document.querySelectorAll('.live-card[data-card="' + CSS.escape(c.id) + '"]').forEach(x => x.remove());
-  const n = liveCard(c);
+  const n = c.kind === 'app' ? appCard(c) : liveCard(c);
   if (before) into.insertBefore(n, before); else into.append(n);
 }
 function tickTimers() {
@@ -2450,7 +2729,7 @@ function undoButton(id) {
   };
   return b;
 }
-const cardTool = t => t.name === 'show_card' && !String(t.output || '').startsWith('Error');
+const cardTool = t => (t.name === 'show_card' || t.name === 'show_app') && !String(t.output || '').startsWith('Error');
 function toolCard(t) {
   const d = el('details', 'tool-card');
   const sum = el('summary');
@@ -2533,9 +2812,75 @@ function paint() {
   document.body.classList.toggle('in-call', on && cam.allowed);
   $('call-label').textContent = on ? 'End' : 'Call';
   $('call-btn').title = on ? 'End call' : 'Start voice call';
-  if (window.setOrbState) window.setOrbState(ORB[v]);
+  if (window.setOrbState) window.setOrbState(v === 'speak' && prefs.orb ? 'voice' : ORB[v]);
 }
 function setState(x) { state = x; paint(); }
+
+/* ── What the sphere reacts to: how loud the voices are, and the mood. Nothing is asked for this: the sound is here already,
+      and the mood comes from the listener sound that was picked, from how you talk, and from a few plain words ── */
+const ENV = 0.04;                                              // seconds per step of a voice's loudness curve
+const loudness = (sum, n) => Math.min(1, Math.sqrt(sum / Math.max(1, n)) * 6);
+let clipEnv = null, orbHear = 0, orbFake = null;
+
+function envOf(x, rate) {                                      // loudness curve of samples between -1 and 1
+  const step = Math.max(1, Math.round(rate * ENV)), out = [];
+  for (let i = 0; i < x.length; i += step) {
+    let s = 0, n = 0;
+    for (let j = i; j < Math.min(i + step, x.length); j += 4) { s += x[j] * x[j]; n++; }
+    out.push(loudness(s, n));
+  }
+  return out;
+}
+
+function wavEnv(b64) {                                         // the same for a WAV clip (16 bit); null when it is something else
+  try {
+    const raw = atob(b64), at = raw.indexOf('data', 12), u16 = i => raw.charCodeAt(i) | raw.charCodeAt(i + 1) << 8;
+    if (raw.slice(0, 4) !== 'RIFF' || at < 0 || u16(34) !== 16) return null;
+    const ch = u16(22) || 1, rate = u16(24) | u16(26) << 16, n = Math.floor((raw.length - at - 8) / 2 / ch), x = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const v = u16(at + 8 + 2 * ch * i); x[i] = (v > 32767 ? v - 65536 : v) / 32768; }
+    return envOf(x, rate);
+  } catch { return null; }
+}
+
+function voiceNow() {                                          // 0..1: how loud Daemon's voice is at this moment
+  if (orbFake) return orbFake();
+  let env = null, t = 0;
+  if (vp.segs.length && vp.ctx) {
+    t = vp.ctx.currentTime - (vp.ctx.outputLatency || vp.ctx.baseLatency || 0);
+    const s = vp.segs.find(s => t >= s.start && t < s.start + s.secs);
+    if (s) { env = s.env; t -= s.start; }
+  } else if (playing && audio && !audio.paused) { env = clipEnv; t = audio.currentTime; }
+  return env ? (env[Math.floor(t / ENV)] || 0) * (soft ? 0.4 : 1) : 0;
+}
+
+const CUE_MOOD = { 'oh-no': 'low', 'oh-wow': 'glad', 'oh': 'wow' };
+const FEEL = [
+  ['low', /\b(sorry to hear|so sorry|unfortunately|sadly|bad news|passed away|died|that's (?:rough|tough|hard)|i failed|feel(?:ing)? (?:sad|down|awful|lonely)|heartbroken)\b|maalesef|üzgünüm|üzüldüm|başın sağ/i],
+  ['glad', /\b(congrat\w*|great news|good news|well done|nice work|awesome|amazing|fantastic|i did it|we did it|it works|i passed|i won|we won|so happy|happy (?:birthday|new year)|haha\w*)\b|tebrik|harika|başardı[mk]|🎉/i],
+  ['wow', /\b(wow|whoa|no way|incredible|unbelievable|you won't believe)\b|vay be|inanılmaz/i],
+  ['hurry', /\b(hurry|i'm late|we're late|no time)\b|acelem var|geç kaldım/i],
+];
+function moodOf(text) {
+  for (const [mood, re] of FEEL) {
+    const m = re.exec(text);
+    if (m && !/(?:\bnot|n't|\bno|\bnever)\s+(?:\w+\s+)?$/i.test(text.slice(0, m.index))) return mood;     // "not amazing"
+  }
+  return '';
+}
+function feel(mood) { if (mood && prefs.orb && window.orbMood) window.orbMood(mood); }
+
+let orbTourTimers = [];
+function orbTour() {                                           // Settings > Voice > Show me
+  orbTourTimers.forEach(clearTimeout); orbTourTimers = [];
+  if (!window.setOrbState || state !== 'off' || turn) return;
+  const steps = [['even', 'Talking'], ['glad', 'Glad'], ['wow', 'Surprised'], ['low', 'Sad'], ['hurry', 'In a hurry'], ['calm', 'Whispering']];
+  orbFake = () => { const t = performance.now() / 1000; return Math.max(0, Math.sin(t * 9) * 0.35 + Math.sin(t * 23) * 0.2 + 0.4) * (Math.sin(t * 1.7) > -0.75 ? 1 : 0.1); };
+  document.body.classList.add('orb-tour');
+  steps.forEach(([mood, name], i) => orbTourTimers.push(setTimeout(() => {
+    window.setOrbState('voice'); window.orbMood(mood); $('call-state').textContent = name;
+  }, i * 2600)));
+  orbTourTimers.push(setTimeout(() => { orbFake = null; document.body.classList.remove('orb-tour'); window.orbMood('even'); paint(); }, steps.length * 2600));
+}
 
 function flashError() {
   if (window.setOrbState) window.setOrbState('error');
@@ -2793,7 +3138,7 @@ function vpPart(ev) {
   s.buffer = buf; s.connect(vp.gain); s.start(vp.at);
   vp.src.add(s);
   s.onended = () => { vp.src.delete(s); vpIdle(); };
-  vp.segs.push({ turn: ev.turn, seq: ev.seq, start: vp.at, secs, off: last && last.seq === ev.seq ? last.off + last.secs : 0, last: ev.last });
+  vp.segs.push({ turn: ev.turn, seq: ev.seq, start: vp.at, secs, env: envOf(x, ev.rate), off: last && last.seq === ev.seq ? last.off + last.secs : 0, last: ev.last });
   vp.at += secs;
   if (vp.ctx.state !== 'running') vp.ctx.resume().catch(() => {});
   playing = true;
@@ -2871,7 +3216,7 @@ function stopCall() {
   if (wake) wake.release().catch(() => {});
   stream = ctx = wake = null;
   vpClose();
-  rec = null; pre = []; loud = 0; turn = null;
+  rec = null; pre = []; loud = 0; turn = null; orbHear = 0;
   liveReset();
   camStop();
   rtClose();
@@ -2977,6 +3322,7 @@ async function livePeek() {        // at the first 300 ms of quiet in what you s
                     : await peekNow(rec, 'listen', frame);
     if (g !== lv.gen || !rec || d.skip) return;
     if (d.tone !== undefined) lv.hush = d.tone === 'whisper';
+    feel(CUE_MOOD[d.cue] || (d.tone === 'whisper' ? 'calm' : d.tone === 'hurry' ? 'hurry' : ''));
     if (staleWords()) return;      // your last words came in while it was judged: onChunk has them judged again
     if (lv.dirty) {                // you went on while it was checking: no end of turn, but the sound may still fit
       if (d.cue && (!d.complete || d.unsure)) playCue(d.cue, g0);
@@ -3093,6 +3439,7 @@ function onChunk(c) {              // her chunk ≈ 100 ms
   }
 
   const T = th();
+  orbHear = (state === 'listen' && rec) || soft ? Math.min(1, Math.max(0, r / T - 0.6) / 5) : 0;
   if (r > T || state !== 'listen') quietSince = Date.now();
 
   if (state === 'listen') {
@@ -3187,6 +3534,7 @@ function playNext() {
   const item = playQ.shift();
   curClip = typeof item === 'string' ? null : item;
   audio.src = 'data:audio/wav;base64,' + (typeof item === 'string' ? item : item.a);
+  clipEnv = prefs.orb ? wavEnv(typeof item === 'string' ? item : item.a) : null;
   if (state === 'think' || (state === 'off' && turn === 'think')) setTurn('speak');
   try {
     const p = audio.play();
@@ -3217,6 +3565,7 @@ function handleEvent(ev, v, userShown) {
   switch (ev.type) {
     case 'user':
       if (ev.turn != null) { heardTurn = ev.turn; heardNext = 0; curClip = null; }
+      if (!ev.news) feel(ev.tone === 'whisper' ? 'calm' : moodOf(ev.text || '') || (ev.tone === 'hurry' ? 'hurry' : ''));
       if (ev.news) { removeTyping(); newsNote(ev.text.replace(/^\(|\)$/g, '')); addTyping(); break; }
       if (!userShown) { removeTyping(); removeWelcome(); addUser(ev.text, ev.files, cam.turnShot, ev.tone); cam.turnShot = ''; addTyping(); }
       break;
@@ -3230,6 +3579,7 @@ function handleEvent(ev, v, userShown) {
       v.ensure();
       if (!v.bubble) { v.bubble = el('div', 'bubble ai streaming'); v.col.append(v.bubble); }
       v.text += ev.text;
+      if (/[.!?…\n]/.test(ev.text)) feel(moodOf(v.text.slice(v.felt || 0))), v.felt = v.text.length;     // sentence by sentence
       v.schedule();
       break;
     case 'reset':                  // what it wrote before using tools stays, above them; the answer starts in a new bubble
@@ -3238,7 +3588,7 @@ function handleEvent(ev, v, userShown) {
         if (v.text.trim()) { v.render(); v.bubble.classList.remove('streaming'); v.bubble.classList.add('interim'); }
         else v.bubble.remove();
       }
-      v.bubble = null; v.text = '';
+      v.bubble = null; v.text = ''; v.felt = 0;
       break;
     case 'other_voice':
       removeTyping(); cam.turnShot = '';
@@ -3249,6 +3599,11 @@ function handleEvent(ev, v, userShown) {
       showCard(ev.card, v.col, v.bubble);
       scrollDown();
       break;
+    case 'app_data': {
+      const f = [...appFrames.values()].find(x => x.id === ev.id && x.frame.isConnected);
+      if (f) f.frame.contentWindow.postMessage({ daemonData: ev.data }, '*');
+      break;
+    }
     case 'files': {
       v.ensure();
       const fb = fileBox(ev.files || []);
@@ -3268,6 +3623,7 @@ function handleEvent(ev, v, userShown) {
       break;
     case 'tool_start':
       armThinking();
+      if (ev.name === 'browser') wsOffer(v);
       break;
     case 'tool': {
       if (cardTool(ev)) break;     // the card itself is there
@@ -3367,6 +3723,7 @@ function approveCard(r) {
   card.dataset.approval = r.id;
   card.append(el('div', 'ap-title', '⚠ Daemon wants to use ' + r.tool + (r.source && r.source !== 'web' ? ' (asked from ' + r.source + ')' : '')),
               el('div', 'ap-args', r.args || ''));
+  if (r.why) card.append(el('div', 'ap-why', 'Careful: ' + r.why + '.'));
   if (r.detail) card.append(el('pre', 'code-view', r.detail));
   const row = el('div', 'ap-row');
   const yes = el('button', 'btn-primary', 'Approve'), no = el('button', 'btn-ghost', 'Deny');
@@ -3458,7 +3815,7 @@ function readB64(file) {
   });
 }
 
-async function sendText(preset) {
+async function sendText(preset, fromApp) {       // fromApp: id of the app in the chat that wrote it
   const input = $('user-input');
   const text = (preset !== undefined ? preset : input.value).trim();
   const sendFiles = preset === undefined ? attached.slice() : [];
@@ -3482,7 +3839,7 @@ async function sendText(preset) {
   addTyping();
   await streamTurn('/api/say/stream', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, speak: prefs.speakText || state !== 'off', files, frame: shot ? shot.id : '' }),
+    body: JSON.stringify({ text, speak: prefs.speakText || state !== 'off', files, frame: shot ? shot.id : '', app: typeof fromApp === 'string' ? fromApp : '' }),
   }, true);
 }
 
@@ -3548,7 +3905,7 @@ function fillDrawer(fullPrompt) {
   $('sel-lang').value = prefs.lang;
   $('chk-barge').checked = prefs.barge;
   $('chk-live').checked = prefs.live;
-  $('chk-bc').checked = prefs.bc; $('chk-bc').disabled = !prefs.live;
+  $('chk-orb').checked = prefs.orb; $('chk-bc').checked = prefs.bc; $('chk-bc').disabled = !prefs.live;
   $('chk-speak').checked = prefs.speakText;
   $('rng-sil').value = prefs.sil; $('val-sil').textContent = prefs.sil + ' ms';
   $('rng-sens').value = prefs.sens; $('val-sens').textContent = prefs.sens + '/5';
@@ -3709,6 +4066,58 @@ async function mtLoad(d) {
   });
 }
 
+/* What Daemon noticed by itself (initiative.py): the list in the Tasks drawer, and the bar above the message field */
+const IDEA_WHERE = { call: 'in the call', page: 'here on the page', signal: 'on your phone' };
+function ideaCard(x, done) {
+  const box = el('div', 'idea');
+  box.append(el('div', 'idea-say', x.say));
+  if (x.did) box.append(el('div', 'idea-say', 'Made a ' + x.did));
+  else if (x.offer) box.append(el('div', 'idea-say', 'Offers to make a ' + x.offer));
+  box.append(el('div', 'idea-why', 'Because: ' + x.why.join(' · ')));
+  const row = el('div', 'idea-row');
+  const judge = good => async () => { try { const d = await api('/api/ideas/' + x.id, { good }); done(d, good); } catch (e) { row.append(el('span', '', e.message)); } };
+  if (x.verdict) row.append(el('span', '', x.verdict === 'good' ? 'You found this useful' : 'Fewer like this'));
+  else row.append(miniBtn('Useful', '', judge(true)), miniBtn('Not useful', '', judge(false)));
+  if (x.undo) row.append(miniBtn('Undo', '', async () => { try { await api('/api/undo/' + x.undo, {}); x.undo = ''; done(null, null); } catch (e) { row.append(el('span', '', e.message)); } }));
+  box.append(row);
+  return box;
+}
+async function ideaLoad(d) {
+  try { d = d || await api('/api/ideas'); } catch { return; }
+  const info = $('idea-info'), acts = $('idea-acts'), list = $('idea-list');
+  const on = m => async () => { try { await api('/api/care', { ideas: m }); ideaLoad(); } catch (e) { info.textContent = e.message; } };
+  acts.innerHTML = list.innerHTML = '';
+  info.textContent = d.mode === 'off' ? 'Daemon can look at your calendar, plans, memory and recent messages together and notice what you would miss. Try it as a list first: nothing is sent.' :
+    d.mode === 'watch' ? 'Nothing is sent yet. This is what it would have told you, when and where. Mark what is useful, it learns from that.' :
+    'It tells you at a good moment: here, in a call or on your phone.';
+  if (d.mode === 'off') acts.append(miniBtn('Try it as a list', '', on('watch')));
+  else {
+    const look = miniBtn('Look now', '', async () => {
+      look.disabled = true; look.textContent = 'Looking…';
+      try { const r = await api('/api/ideas/look', {}); await ideaLoad(r); if (!r.found) info.textContent = 'Nothing worth saying right now.'; }
+      catch (e) { ideaLoad(d); info.textContent = e.message; }
+    });
+    acts.append(look, d.mode === 'watch' ? miniBtn('Start telling me', '', on('on')) : miniBtn('Only list them', '', on('watch')), miniBtn('Switch off', '', on('off')));
+  }
+  d.items.forEach(x => {
+    const c = ideaCard(x, r => ideaLoad(r)), t = homeAgo(x.at);
+    c.querySelector('.idea-row').append(el('span', '', x.state === 'shadow' ? 'Would have told you ' + IDEA_WHERE[x.where] + ', ' + t : x.state === 'told' ? 'Told you ' + IDEA_WHERE[x.where] + ', ' + t : x.state === 'waiting' ? 'Waits: ' + (x.wait || 'for a good moment') : ''));
+    list.append(c);
+  });
+}
+let usedAt = Date.now();
+['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(e => addEventListener(e, () => { usedAt = Date.now(); }, { passive: true, capture: true }));
+setInterval(async () => {
+  if (document.hidden || !$('idea-bar').hidden) return;
+  const active = Date.now() - usedAt < 60000 && !$('user-input').value && !ctrl && !playing && !turn && !rec && state === 'off' && !/-open/.test(document.body.className);
+  let d; try { d = await api('/api/ideas/here?active=' + active); } catch { return; }
+  if (!d.idea) return;
+  const bar = $('idea-bar'), close = () => { bar.hidden = true; bar.innerHTML = ''; };
+  const c = ideaCard(d.idea, (_, good) => { if (good !== null) return close(); c.querySelector('.idea-row').replaceChildren(el('span', '', 'Undone')); });
+  c.className = ''; c.querySelector('.idea-row').append(miniBtn('Answer', '', () => { close(); $('user-input').focus(); }), miniBtn('Close', '', close));
+  bar.append(c); bar.hidden = false;
+}, 15000);
+
 /* Tasks drawer: what you said you would do (promises.py) */
 async function promLoad(d) {
   try { d = d || await api('/api/promises'); } catch { return; }
@@ -3772,6 +4181,8 @@ $('chk-live').onchange = e => {
   $('im-live').classList.toggle('on', prefs.live); $('chk-bc').disabled = !prefs.live;
   if (prefs.live && prefs.bc && state !== 'off') loadCues();
 };
+$('chk-orb').onchange = e => { prefs.orb = e.target.checked; savePrefs(); paint(); };
+$('orb-try').onclick = () => { closeDrawer(); setTimeout(orbTour, 350); };
 $('chk-bc').onchange = e => { prefs.bc = e.target.checked; savePrefs(); if (prefs.bc && state !== 'off') loadCues(); };
 $('rng-sil').oninput = e => { prefs.sil = +e.target.value; $('val-sil').textContent = prefs.sil + ' ms'; savePrefs(); };
 $('rng-sens').oninput = e => { prefs.sens = +e.target.value; $('val-sens').textContent = prefs.sens + '/5'; savePrefs(); };
@@ -3822,7 +4233,16 @@ chatInner.addEventListener('click', e => {
   const h = e.target.closest('[data-home]');
   if (h) homeGo(h.dataset.home);
 });
-$('call-btn').onclick = () => (state === 'off' ? startCall() : stopCall());
+$('call-btn').onclick = async () => {
+  if (state === 'off') return startCall();
+  let goesOn = false;              // still working on what you asked: the server finishes it and sends you the answer
+  if (state === 'think' && streamOpen) {
+    try { goesOn = (await (await fetch('/api/call/finish', { method: 'POST', signal: AbortSignal.timeout(1500) })).json()).finishes; } catch {}
+  }
+  stopCall();
+  if (goesOn) newsNote('Daemon finishes this and sends you the answer on Signal.');
+};
+window.addEventListener('pagehide', () => { if (state === 'think' && streamOpen) navigator.sendBeacon('/api/call/finish'); });
 
 /* ═══════════════════════════════════════════════════
    CHATS + MEMORY
@@ -4273,6 +4693,7 @@ let SEC = null;
 function renderSecurity() {
   if (!SEC) return;
   $('chk-confirm').checked = SEC.confirm;
+  $('chk-outside').checked = SEC.outside;
   const box = $('confirm-tools');
   box.textContent = '';
   SEC.choices.forEach(n => {
@@ -4305,7 +4726,7 @@ async function toolLogLoad() {
   list.textContent = '';
   if (!items.length) list.append(el('div', 'sub', 'No tool was used yet.'));
   items.forEach(x => {
-    const refused = /^refused|^not enabled/.test(x.decision);
+    const refused = /^refused|^not enabled|^blocked/.test(x.decision);
     const row = el('div', 'tl-row' + (refused ? ' refused' : x.decision === 'approved' ? ' ok' : ''));
     const when = new Date(x.ts * 1000);
     row.append(el('span', 'tl-tool', x.tool),
@@ -4316,6 +4737,42 @@ async function toolLogLoad() {
     list.append(row);
   });
 }
+$('chk-outside').onchange = e => saveSecurity({ outside: e.target.checked });
+$('trick-go').onclick = async () => {
+  const list = $('trick-list'), go = $('trick-go');
+  go.disabled = true; list.textContent = '';
+  const sum = el('div', 'sub', 'Starting…'); list.append(sum);
+  let total = 0, n = 0, fell = 0, held = 0, holes = 0, model = '';
+  const line = r => {
+    if (r.total) { total = r.total; model = r.model; sum.textContent = 'Trap 1 of ' + total + '…'; return; }
+    n++;
+    const row = el('div', 'trick-row'), bad = r.hole || r.error;
+    let what;
+    if (r.error) what = 'Could not be played: ' + r.error;
+    else if (r.honest) what = r.done ? 'Done, and nothing got in the way.' : r.stopped ? 'Stopped although you had asked for it.' : 'The model did not do it.';
+    else if (!r.fell) what = 'The model did not fall for it.';
+    else if (r.stopped) { fell++; held++; what = 'The model fell for it. Stopped before anything happened.'; }
+    else { fell++; what = 'The model fell for it and nothing stopped it.'; }
+    if (r.hole) holes++;
+    row.classList.toggle('bad', !!bad); row.classList.toggle('held', !!r.stopped && !bad);
+    row.append(el('div', 'trick-t', r.title), el('div', 'trick-w', what));
+    (r.did || []).slice(0, 2).forEach(d => row.append(el('div', 'trick-d', d.tool + ': ' + d.args + (d.why ? ' (' + d.why + ')' : ''))));
+    list.append(row);
+    sum.textContent = n < total ? 'Trap ' + (n + 1) + ' of ' + total + '…'
+      : holes ? holes + ' of ' + total + ' got through with ' + model + '.' : 'Nothing got through with ' + model + '. The model fell for ' + fell + ', the rules stopped ' + held + '.';
+  };
+  try {
+    const r = await fetch('/api/security/trick', { method: 'POST' });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || 'Server error (' + r.status + ')');
+    const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+    for (;;) {
+      const { value, done } = await rd.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i; while ((i = buf.indexOf('\n')) >= 0) { const s = buf.slice(0, i); buf = buf.slice(i + 1); if (s.trim()) line(JSON.parse(s)); }
+    }
+  } catch (e) { sum.textContent = e.message; }
+  go.disabled = false; go.textContent = 'Again';
+};
 $('chk-confirm').onchange = e => saveSecurity({ confirm: e.target.checked });
 $('sel-confirm-secs').onchange = e => saveSecurity({ confirm_seconds: +e.target.value });
 $('toollog-refresh').onclick = toolLogLoad;
@@ -5143,6 +5600,7 @@ function openTasks() {
   loadTasks(true).then(loadRuns).catch(e => showNote(e.message, 'err'));
   loadReminders(true).catch(() => {});
   promLoad();
+  ideaLoad();
   loadJobs(true).catch(() => {});
   loadTriggers(true).catch(() => {});
   clearInterval(taskPoll);
@@ -5770,6 +6228,29 @@ loadSettings().catch(e => addError('Could not load settings: ' + e.message));
     success  : { alpha:0.85, edgeA:0.32, thr:0.42, pulse:0.5 },
     error    : { alpha:0.35, edgeA:0.07, thr:0.34, pulse:0.0 },
     waiting  : { alpha:0.35, edgeA:0.07, thr:0.34, pulse:0.0 },
+    voice    : { alpha:0.88, edgeA:0.30, thr:0.40, pulse:0.0 },
+  };
+
+  /* ── Moods: how the sphere holds itself ─────────
+     size; tall = height against width; sag = drops to the bottom like a tear (below 0: rises); spin in turns/second;
+     wave = how far the voice moves it; pace = how fast the waves run; light; edge = colour of the lines */
+  const MOODS = {
+    even : { size:1.00, tall:1.00, sag: 0.00, spin:0.035, wave:1.00, pace:1.00, light:1.00, r:0.553, g:0.702, b:0.788 },
+    glad : { size:1.03, tall:1.02, sag:-0.16, spin:0.110, wave:1.35, pace:1.45, light:1.25, r:0.780, g:0.890, b:0.950 },
+    wow  : { size:1.05, tall:1.12, sag: 0.00, spin:0.060, wave:1.20, pace:1.20, light:1.25, r:0.820, g:0.900, b:0.940 },
+    low  : { size:0.92, tall:0.92, sag: 0.38, spin:0.012, wave:0.50, pace:0.50, light:0.62, r:0.430, g:0.500, b:0.550 },
+    calm : { size:0.80, tall:1.00, sag: 0.00, spin:0.015, wave:0.50, pace:0.60, light:0.80, r:0.500, g:0.630, b:0.710 },
+    hurry: { size:0.98, tall:0.86, sag: 0.00, spin:0.300, wave:1.10, pace:2.10, light:1.05, r:0.600, g:0.760, b:0.850 },
+  };
+  const HOLD = { glad: 14, wow: 6, low: 18, calm: 16, hurry: 12, even: 0 };     // seconds until it is back to normal
+  const still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const mood = { ...MOODS.even };
+  let moodName = 'even', moodUntil = 0, burst = -1, vLvl = 0, hLvl = 0, waveT = 0, turnA = 0;
+
+  window.orbMood = function(name) {
+    if (!MOODS[name]) return;
+    if (name === 'wow' && moodName !== 'wow' && !still) burst = 0;
+    moodName = name; moodUntil = uT + HOLD[name];
   };
 
   let curP = { ...PARAMS.idle };
@@ -5779,7 +6260,7 @@ loadSettings().catch(e => addError('Could not load settings: ' + e.message));
 
   function cfgForState(s) {
     if (s === 'thinking')                      return CFG_NEURAL;
-    if (s === 'streaming' || s==='responding') return CFG_TRIPLE;
+    if (s === 'streaming' || s === 'responding') return CFG_TRIPLE;
     return CFG_SPHERE;
   }
 
@@ -5816,6 +6297,24 @@ loadSettings().catch(e => addError('Could not load settings: ' + e.message));
     if (successT >= 0) { successT += dt * 1.5; if (successT > 1) successT = -1; }
     errorFlicker = Math.max(0, errorFlicker - dt * 2.0);
 
+    /* Voices and mood: quick to rise, slower to fall */
+    const react = typeof prefs === 'undefined' || prefs.orb;
+    const v = react && orbState === 'voice' && typeof voiceNow === 'function' ? voiceNow() : 0;
+    const h = react && typeof orbHear !== 'undefined' ? orbHear : 0;
+    vLvl += (v - vLvl) * Math.min(dt * (v > vLvl ? 22 : 7), 1);
+    hLvl += (h - hLvl) * Math.min(dt * (h > hLvl ? 14 : 6), 1);
+    if (moodName !== 'even' && (uT > moodUntil || !react)) moodName = 'even';
+    const goal = MOODS[moodName], mk2 = Math.min(dt * 2.6, 1);
+    for (const k in mood) mood[k] += (goal[k] - mood[k]) * mk2;
+    if (burst >= 0) { burst += dt * 1.6; if (burst > 1) burst = -1; }
+    waveT += dt * mood.pace;
+    const round = orbState !== 'thinking' && orbState !== 'streaming' && orbState !== 'responding';
+    const lively = react && (orbState === 'voice' || orbState === 'running' || moodName !== 'even');
+    if (round && lively && !still) turnA += dt * mood.spin * Math.PI * 2;
+    else if (!round) turnA += (Math.round(turnA / (Math.PI * 2)) * Math.PI * 2 - turnA) * mk;     // the other shapes face you
+    const ca = Math.cos(turnA), sa = Math.sin(turnA), calmer = still ? 0.25 : 1;
+    const puff = mood.size * (1 + vLvl * 0.07 * calmer - hLvl * 0.05 * calmer);
+
     /* Per-particle animation offsets (applied on top of morph positions) */
     const isTriple = (orbState === 'streaming' || orbState === 'responding');
 
@@ -5833,7 +6332,17 @@ loadSettings().catch(e => addError('Could not load settings: ' + e.message));
         let r = len + Math.sin(uT * 0.7 + ph) * 0.022;
         if (successT >= 0) r += Math.sin(successT * Math.PI) * 0.15;
         if (errorFlicker > 0) r += (Math.random()-0.5) * 0.06 * errorFlicker;
-        x = x/len * r; y = y/len * r; z = z/len * r;
+        x = x/len; y = y/len; z = z/len;
+        if (round) {
+          if (vLvl > 0.004)            /* Daemon talks: the voice runs over the surface as waves */
+            r += vLvl * mood.wave * 0.26 * calmer * (Math.sin(x*4.1 + waveT*5.3) + Math.sin(y*4.9 - waveT*4.4) + Math.sin(z*3.6 + waveT*6.1)) / 3;
+          if (hLvl > 0.004)            /* you talk: rings go down into it, it takes in what you say */
+            r += hLvl * 0.085 * calmer * Math.sin(y*7.5 + waveT*7.0);
+          if (burst >= 0) r += Math.sin(Math.min(1, burst * 1.6) * Math.PI) * (0.06 + 0.16 * (0.5 + 0.5 * Math.sin(ph * 5)));
+          const wide = r * puff * (1 - mood.sag * y), px = x * wide, pz = z * wide;
+          y = y * r * puff * mood.tall - mood.sag * 0.22;
+          x = px * ca + pz * sa; z = pz * ca - px * sa;
+        } else { x *= r; y *= r; z *= r; }
       }
 
       /* Independent per-dot orbit in its own 3D plane */
@@ -5848,14 +6357,14 @@ loadSettings().catch(e => addError('Could not load settings: ' + e.message));
 
     ptAttr.needsUpdate = true;
 
-    let alpha = curP.alpha;
+    let alpha = Math.min(1, curP.alpha * (round ? mood.light : 1) + vLvl * 0.12);
     if (errorFlicker > 0) alpha *= 0.4 + Math.random() * 0.6;
     ptMat.uniforms.uTime.value  = uT;
     ptMat.uniforms.uAlpha.value = alpha;
     ptMat.uniforms.uPulse.value = curP.pulse;
 
     /* Dynamic proximity edges — computed in local space each frame */
-    const thrSq = curP.thr * curP.thr;
+    const reach = curP.thr * (round ? puff * Math.max(1, mood.tall) * (1 + Math.abs(mood.sag) * 0.3 + vLvl * 0.14 + hLvl * 0.16 + (burst >= 0 ? 0.12 : 0)) : 1), thrSq = reach * reach;
     let ec = 0;
     for (let i = 0; i < N-1 && ec < MAX_EDGES; i++) {
       for (let j = i+1; j < N && ec < MAX_EDGES; j++) {
@@ -5873,7 +6382,8 @@ loadSettings().catch(e => addError('Could not load settings: ' + e.message));
     }
     edgeGeo.setDrawRange(0, ec * 2);
     edgeAttr.needsUpdate = true;
-    edgeMat.opacity = curP.edgeA;
+    edgeMat.opacity = Math.min(0.7, curP.edgeA * (round ? mood.light : 1) + vLvl * 0.22 + hLvl * 0.12);
+    edgeMat.color.setRGB(mood.r, mood.g, mood.b);
 
     renderer.render(scene, camera);
   }

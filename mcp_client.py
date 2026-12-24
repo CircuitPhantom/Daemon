@@ -44,6 +44,7 @@ LEGACY = "2025-11-25"
 LEGACY_KNOWN = {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}
 MODERN_ERRORS = {-32020, -32021, -32022}         # only a server of the new generation answers with these
 CLIENT = {"name": "daemon", "version": "1.0"}
+CAN = {"extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}}      # MCP Apps: pages in the chat
 MAX_TOOLS = 80                                   # offered to the model, all servers together
 START_TIMEOUT = 120                              # npx / uvx may download the server first
 PROBE_TIMEOUT = 15
@@ -69,7 +70,7 @@ def _timeout():
 
 def _meta(version):
     return {"io.modelcontextprotocol/protocolVersion": version, "io.modelcontextprotocol/clientInfo": CLIENT,
-            "io.modelcontextprotocol/clientCapabilities": {}}
+            "io.modelcontextprotocol/clientCapabilities": CAN}
 
 
 def _pick(supported):
@@ -267,7 +268,7 @@ class Http:
 
     def _initialize(self):
         self.session = ""
-        d = self._request("initialize", {"protocolVersion": LEGACY, "capabilities": {}, "clientInfo": CLIENT}, 30, "legacy", LEGACY)
+        d = self._request("initialize", {"protocolVersion": LEGACY, "capabilities": CAN, "clientInfo": CLIENT}, 30, "legacy", LEGACY)
         if d.get("error"):
             raise McpError(str(d["error"].get("message"))[:300], d["error"].get("code"))
         v = d["result"].get("protocolVersion")
@@ -395,7 +396,7 @@ class Stdio:
         d = self._answer(probe, PROBE_TIMEOUT)
         init = None
         if d is None or not self._modern(d):              # an older server, or one that is still being downloaded
-            init = self._ask("initialize", {"protocolVersion": LEGACY, "capabilities": {}, "clientInfo": CLIENT})
+            init = self._ask("initialize", {"protocolVersion": LEGACY, "capabilities": CAN, "clientInfo": CLIENT})
             end = time.monotonic() + START_TIMEOUT
             late = d is None
             while True:
@@ -484,6 +485,23 @@ def _clean_schema(s):
     return out
 
 
+ORIGIN = re.compile(r"^(?:https|wss)://(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d{1,5})?$", re.I)
+
+
+def _origins(x):
+    """Addresses a page may load from: only plain https origins, nothing that could break out of the rule."""
+    return [o.rstrip("/") for o in x if isinstance(o, str) and ORIGIN.match(o.rstrip("/"))][:20] if isinstance(x, list) else []
+
+
+def _ui(t):
+    """MCP Apps: {"resourceUri", "visibility"} of a tool, or {}."""
+    m = t.get("_meta") if isinstance(t.get("_meta"), dict) else {}
+    ui = dict(m["ui"]) if isinstance(m.get("ui"), dict) else {}
+    if not ui.get("resourceUri") and isinstance(m.get("ui/resourceUri"), str):
+        ui["resourceUri"] = m["ui/resourceUri"]
+    return ui
+
+
 def tool_id(server, tool):
     n = re.sub(r"[^A-Za-z0-9_-]", "_", f"{server}__{tool}")
     return n if len(n) <= 64 else n[:55] + "_" + hashlib.sha1(n.encode()).hexdigest()[:8]
@@ -494,6 +512,7 @@ class Server:
         self.name, self.conf = name, conf
         self.link = Http(conf, name) if conf.get("url") else Stdio(conf)
         self.tools = []                    # as the server lists them
+        self.pages = {}                    # ui:// address -> (html, what it may load)
         self.fns = {}                      # id -> function for the model
         self.state, self.error = "starting", ""
         self.lock = threading.Lock()       # connecting
@@ -534,6 +553,9 @@ class Server:
                 break
         good, fns = [], {}
         for t in found:
+            if "model" not in _ui(t).get("visibility", ["model"]):         # only for the server's own app (MCP Apps)
+                good.append(t)
+                continue
             schema = t.get("inputSchema") if isinstance(t.get("inputSchema"), dict) else {"type": "object"}
             try:
                 if isinstance(self.link, Http):
@@ -546,6 +568,7 @@ class Server:
                 good.append(t)
                 fns[tid] = self._function(tid, t, schema)
         self.tools, self.fns, self.listed = good, fns, time.time()
+        self.pages.clear()
 
     def _function(self, tid, t, schema):
         def fn(**args):
@@ -579,7 +602,47 @@ class Server:
         if r.get("resultType") == "input_required":
             asks = [str((q.get("params") or {}).get("message") or q.get("method")) for q in (r.get("inputRequests") or {}).values() if isinstance(q, dict)]
             return f"Error: {self.name} needs an answer from the user that Daemon cannot pass on: " + "; ".join(asks)[:600]
-        return ("Error: " if r.get("isError") else "") + self._text(r)
+        shown = self._app(tool, args, r) if not r.get("isError") else ""
+        return ("Error: " if r.get("isError") else "") + self._text(r) + shown
+
+    def _app(self, tool, args, r):
+        """MCP Apps: this tool has a page for its result. It goes into the chat (conversation.show_mcp_app)."""
+        t = next((t for t in self.tools if t["name"] == tool), None)
+        uri, show = str(_ui(t or {}).get("resourceUri") or ""), tools._hook("show_mcp_app")
+        if not uri.startswith("ui://") or not show:
+            return ""
+        try:
+            page, meta = self.page(uri)
+            ok = show(self.name, tool, uri, page, meta, args, {k: r[k] for k in ("content", "structuredContent", "_meta", "isError") if k in r})
+            return "\n(Shown to the user as an interactive page. Do not repeat what they can see there.)" if ok else ""
+        except Exception as e:
+            print(f"[mcp] {self.name}: the page {uri} could not be shown: {e}")
+            return ""
+
+    def page(self, uri):
+        """-> (html, {"csp", "permissions"}) of a ui:// resource."""
+        if uri not in self.pages:
+            r = self._result(self.link.request("resources/read", {"uri": uri}, 30))
+            c = next((c for c in r.get("contents") or [] if isinstance(c, dict)), {})
+            if not str(c.get("mimeType", "")).startswith("text/html"):
+                raise McpError(f"a page of type {c.get('mimeType')!r} is not supported")
+            page = c.get("text") if isinstance(c.get("text"), str) else base64.b64decode(c.get("blob") or "").decode("utf-8", "replace")
+            ui = ((c.get("_meta") or {}).get("ui")) or {}
+            csp = ui.get("csp") if isinstance(ui.get("csp"), dict) else {}
+            self.pages[uri] = (page, {"csp": {k: _origins(csp.get(k)) for k in ("connectDomains", "resourceDomains")}})
+        return self.pages[uri]
+
+    def from_app(self, tool, args):
+        """The server's own page calls one of its tools. -> the result as the server sent it."""
+        t = next((t for t in self.tools if t["name"] == tool), None)
+        if t is None or "app" not in _ui(t).get("visibility", ["app"]):
+            raise McpError(f"the app may not use {tool}")
+        if tool in set(self.conf.get("off") or []):
+            raise McpError(f"{tool} is switched off in Daemon's settings")
+        return self._result(self.link.request("tools/call", {"name": tool, "arguments": args}, _timeout(), t.get("inputSchema") or {}))
+
+    def read(self, uri):
+        return self._result(self.link.request("resources/read", {"uri": uri}, 30))
 
     def _text(self, r):
         parts = []
@@ -718,6 +781,12 @@ def tool_fns(background=False):
     except Exception as e:
         print("[mcp]", type(e).__name__, e)
         return []
+
+
+def changes(name):
+    """Whether an MCP tool may change something (it does not say that it only reads)."""
+    _s, fn = manager.find(name)
+    return fn is None or not fn.read_only
 
 
 def needs_approval(name):

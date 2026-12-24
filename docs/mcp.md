@@ -29,4 +29,6 @@ Leave the token empty. The server then shows "you have to sign in": press **Sign
 ## Good to know
 - Every tool costs tokens in every message. Switch off the ones you do not need (at most 80 are used).
 - "Read-only" is what the server says about itself. Use `always` for a server you do not fully trust, or better, do not add it.
+- A tool that comes with its own interface (MCP Apps) shows it in the chat, see [apps.md](apps.md).
+- Results are text from outside: they cannot make Daemon do things by themselves, see [outside-text.md](outside-text.md).
 - Not supported: the HTTP+SSE transport of 2024.

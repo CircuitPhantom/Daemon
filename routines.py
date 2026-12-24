@@ -14,6 +14,7 @@ import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import initiative
 import learn
 import model_config
 import promises
@@ -308,6 +309,7 @@ class Care:
                 learn.tick()
                 semsearch.tick()
                 promises.tick()
+                initiative.tick()
             except Exception as e:
                 print("[care] failed:", type(e).__name__, e)
             self._stop.wait(30)

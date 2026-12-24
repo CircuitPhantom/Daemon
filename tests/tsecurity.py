@@ -102,6 +102,6 @@ if True:
     ok(c.post("/api/security", json={"confirm_tools":["nope"]}).status_code==400 and c.post("/api/security", json={"confirm_seconds":5}).status_code==400, "validation")
     r=c.post("/api/security", json={"confirm":True,"confirm_tools":["write_file"],"confirm_seconds":30}).json()
     ok(r["confirm_tools"]==["write_file"] and r["confirm_seconds"]==30, r)
-    mc.load(); ok(mc.security=={"confirm":True,"confirm_tools":["write_file"],"confirm_seconds":30}, mc.security)
+    mc.load(); ok(mc.security=={"confirm":True,"confirm_tools":["write_file"],"confirm_seconds":30,"outside":True}, mc.security)
     ok("busy" in c.get("/api/chats/rev").json(), "rev")
 print("OK security")

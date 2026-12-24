@@ -67,7 +67,7 @@ NOISE = {"you", "thank you", "thanks for watching", "thanks"}     # what Whisper
 #   turn(text, speak, emit, cancel)   one chat turn, same as the web UI
 #   transcribe(audio16k)              Whisper
 #   speak(text) -> wav bytes or None  Kokoro
-backend = types.SimpleNamespace(turn=None, transcribe=None, speak=None, heard=None, news=None)
+backend = types.SimpleNamespace(turn=None, transcribe=None, speak=None, heard=None, news=None, hang_up=None)
 
 _tokens = {}
 _tok_lock = threading.Lock()
@@ -733,7 +733,8 @@ async def stream(ws: WebSocket):
         if call is not None:
             call.closed = True
             announce.gone("phone")
-            call.cancel.set()
+            if not (call.turn_running and backend.hang_up and backend.hang_up(call.cancel)):       # else it finishes what you asked
+                call.cancel.set()
             if call.live is not None:
                 call.live.put("stop")
             call.utterances.put(None)

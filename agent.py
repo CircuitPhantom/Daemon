@@ -4,10 +4,13 @@ import threading
 import time
 
 
+import outside
 import tools
 import toolguard
 
 NUDGE = "Briefly tell me the result in one or two short sentences."
+CARRIED = ("\n[The user has hung up and cannot hear you any more. Finish what they asked. Your final answer is sent to their phone as a "
+           "message: write it complete, in a few plain sentences, and ask nothing.]")
 TOOL_TIMEOUT = None     # seconds a tool may take before it is abandoned; None = limits.tool_timeout in config.yaml
 
 
@@ -23,6 +26,9 @@ def _tool_timeout(fn, args):
     t = TOOL_TIMEOUT or int(_limits().get("tool_timeout", 90))
     if getattr(fn, "__name__", "").startswith(("make_tool", "my_")):      # Daemon's own tools stop by themselves after 60 s
         t = max(t, 100)
+    if getattr(fn, "__name__", "") == "browser":                 # it waits while you have the browser yourself (workspace.hold)
+        import workspace
+        t = max(t, 900 if workspace.hold["on"] else 0)
     if getattr(fn, "__name__", "") == "ws_run":                  # a long workspace command has its own time limit
         try:
             s = int((args or {}).get("seconds") or 0)
@@ -95,7 +101,7 @@ def _forget_old_pages(messages, start):
             pages += 1
             c = m.get("content") or ""
             if pages > KEEP_PAGES and len(c) > OLD_PAGE + 40:
-                m["content"] = c[:OLD_PAGE].rstrip() + "\n[an older page state, shortened]"
+                m["content"] = outside.cut(c, OLD_PAGE, "\n[an older page state, shortened]")
         elif m.get("shot") and m.get("images"):
             pics += 1
             if pics > KEEP_SHOTS:
@@ -138,7 +144,7 @@ def _limit(max_turns, browsed=False):
 def _out_cap(name):
     cap = int(_limits().get("tool_output", 4000))
     # the computer tool's key binding list is long, and a website state must keep its numbered elements to the end
-    return max(cap, {"computer": 10000, "browser": 7000}.get(name, 0))
+    return max(cap, {"computer": 10000, "browser": 7000, "show_app": 60000}.get(name, 0))
 
 
 def run(client, model, think, tool_fns, messages, max_turns=None, timeout=None, extra_tools=()):
@@ -148,6 +154,12 @@ def run(client, model, think, tool_fns, messages, max_turns=None, timeout=None, 
     `extra_tools`: additional functions (e.g. the memory tools) that are offered to the model and allowed too.
     `timeout` (seconds) is checked between model calls. Returns (reply, thinking, used).
     """
+    if outside.trace.get() is None:                       # a task or a job: its instructions are the user's words
+        token = outside.trace.set(outside.for_prompt(messages))
+        try:
+            return run(client, model, think, tool_fns, messages, max_turns, timeout, extra_tools)
+        finally:
+            outside.trace.reset(token)
     allowed = {n: fn for n, fn in tools.available_functions.items() if fn in tool_fns}
     for fn in extra_tools:
         allowed[fn.__name__] = fn
@@ -187,7 +199,7 @@ def run(client, model, think, tool_fns, messages, max_turns=None, timeout=None, 
             browsed = browsed or name == "browser"
             print(f"[tool] {name}({args}) -> {str(out)[:200]}")
             used.append({"name": name, "args": args, "output": str(out)[:1500]})
-            messages.append({"role": "tool", "content": str(out)[:_out_cap(name)], "tool_name": name})
+            messages.append({"role": "tool", "content": outside.wrap(name, args, str(out)[:_out_cap(name)]), "tool_name": name})
         _show_shots(messages, shots)
 
     print("[warn] tool loop limit reached")
@@ -212,7 +224,7 @@ def run_stream(client, model, think, tool_fns, messages, on_event, cancel=None,
     shots = []
     tools.shots.set(shots)
 
-    rounds, browsed, first = 0, False, len(messages)
+    rounds, browsed, first, carried = 0, False, len(messages), False
     while rounds < _limit(max_turns, browsed):
         rounds += 1
         _forget_old_pages(messages, first)
@@ -275,7 +287,10 @@ def run_stream(client, model, think, tool_fns, messages, on_event, cancel=None,
                 before = ""
             used.append(item)
             on_event("tool", item)
-            messages.append({"role": "tool", "content": str(out)[:_out_cap(name)], "tool_name": name})
+            messages.append({"role": "tool", "content": outside.wrap(name, args, str(out)[:_out_cap(name)]), "tool_name": name})
+            if getattr(cancel, "carry", False) and not carried:
+                carried = True
+                messages[-1]["content"] += CARRIED
             if cancel is not None and cancel.is_set():
                 for rest in calls[calls.index(call) + 1:]:     # every call needs a result, or cloud APIs refuse the history
                     messages.append({"role": "tool", "content": "Not run: the user stopped the reply.",

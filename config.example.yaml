@@ -161,6 +161,10 @@ care:
   evening: false
   evening_time: '21:30'
   evening_call: false
+  ideas: 'off'
+  ideas_act: true
+  ideas_quiet_time: '22:30'
+  ideas_morning_time: '08:00'
   briefing_city: ''
 search:
   provider: auto
@@ -208,6 +212,7 @@ computer:
   live_max_actions: 60
 security:
   confirm: true
+  outside: true
   confirm_tools:
   - execute_command
   - write_file

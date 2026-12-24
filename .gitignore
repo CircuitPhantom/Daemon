@@ -19,6 +19,7 @@ jobs/
 uploads/
 inbox/
 memory/
+apps/
 learn.json
 signal-data/
 .daemon-*

@@ -53,7 +53,7 @@ SENT=[]; scheduler.send_message=lambda t:(SENT.append(t) or (True,"ok"))
 sc=llm.tool_schema(tools.calendar_add)["function"]
 ok(sc["name"]=="calendar_add" and sc["parameters"]["required"]==["title","date"] and sc["parameters"]["properties"]["remind_minutes"]["type"]=="integer" and "all-day" in sc["description"].lower(), sc)
 ok("2026-11-02" in sc["parameters"]["properties"]["date"]["description"], sc["parameters"]["properties"]["date"])
-allj=json.dumps([llm.tool_schema(f) for f in tools.available_functions.values()]); ok(len(allj)<22500, len(allj))       # all tools on (ws_run and browser came later)
+allj=json.dumps([llm.tool_schema(f) for f in tools.available_functions.values()]); ok(len(allj)<23500, len(allj))       # all tools on (ws_run and browser came later)
 ok(llm.tool_schema(tools.remind_me)["function"]["parameters"]["required"]==["message","when"], "required")
 # messages
 A=llm.AttrDict

@@ -30,6 +30,7 @@ import base64
 import ipaddress
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -238,8 +239,97 @@ def ensure(browser=False):
             _state.update(checked=time.time(), error=str(e))
             return str(e)
         _guard()
+        if browser or not _state.get("current"):
+            _renew()
         _state.update(checked=time.time(), error="")
         return ""
+
+
+def _renew():
+    """The browser service inside the container is older than workspace/browserd.py here: put the new one in. The image stays as it is
+    (a container made anew from it gets this again)."""
+    src = Path(__file__).with_name("workspace") / "browserd.py"
+    try:
+        want = int(re.search(r"^VERSION = (\d+)", src.read_text(encoding="utf-8"), re.M).group(1))
+        with urllib.request.urlopen(f"http://127.0.0.1:{_cfg()['port']}/health", timeout=3) as r:
+            have = int(json.loads(r.read()).get("version") or 1)
+    except (OSError, ValueError, AttributeError):
+        return
+    _state["current"] = True
+    if have >= want:
+        return
+    c = _cfg()["container"]
+    r = _sh([_engine(), "cp", str(src), f"{c}:/opt/browserd.py"], 60)
+    if r.returncode == 0:
+        r = _launch([_engine(), "restart", "-t", "3", c], 60)
+    if r.returncode:
+        print("[workspace] the browser service could not be renewed (python workspace_setup.py --rebuild does it):", (r.stderr or r.stdout).strip()[-200:])
+        return
+    _wait(20)
+    _state["guarded"] = ""
+    _guard()
+    print(f"[workspace] the browser service was renewed ({have} -> {want})")
+
+
+# ── you watch the browser, and take it over ──
+hold = {"on": False, "at": 0.0, "used": False}       # you have the browser: Daemon waits
+HOLD_IDLE = 90                                       # seconds without you after which it goes on by itself
+
+
+def view(since=0):
+    """The newest picture of the browser: {"open", "n", "jpg", "held"}. Waits a few seconds for a new one."""
+    if hold["on"]:
+        hold["at"] = time.time()
+    if not _cfg().get("enabled") or _probe(1) == "down":
+        return {"open": False, "n": 0, "held": hold["on"]}
+    req = urllib.request.Request(f"http://127.0.0.1:{_cfg()['port']}/frame?since={int(since)}", headers={"Authorization": "Bearer " + (_cfg().get("token") or "")})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            d = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return {"open": False, "n": 0, "held": hold["on"], "error": "the browser service is too old: restart Daemon" if e.code == 404 else f"it answered {e.code}"}
+    except OSError:
+        return {"open": True, "n": since, "held": hold["on"]}
+    return {**d, "held": hold["on"]}
+
+
+def take(on):
+    """You take the browser over, or give it back."""
+    if on:
+        err = ensure(browser=True)
+        if err:
+            raise ValueError(err)
+    hold.update(on=bool(on), at=time.time(), used=hold["used"] and not on)
+    if on:
+        hold["used"] = True
+    print("[workspace] you " + ("took the browser over" if on else "gave the browser back"))
+
+
+def hand(a):
+    if not hold["on"]:
+        raise ValueError("take over first")
+    hold["at"] = time.time()
+    d = _call("hand", {k: a.get(k) for k in ("do", "x", "y", "dy", "text")}, 30)
+    if d.get("error"):
+        raise ValueError(d["error"])
+
+
+def _wait_for_you():
+    """Before the model does something in the browser: not while you have it. True when you had it since its last action."""
+    try:
+        import toolguard
+        cancel = (toolguard.current.get() or {}).get("cancel")
+    except Exception:
+        cancel = None
+    while hold["on"]:
+        if time.time() - hold["at"] > HOLD_IDLE:
+            take(False)
+            break
+        if cancel is not None and cancel.is_set():
+            break
+        time.sleep(0.3)
+    was, hold["used"] = hold["used"], False
+    return was
 
 
 def warm_up():
@@ -357,6 +447,9 @@ def browser(action: str, url: str = "", ref: int = 0, text: str = "", submit: bo
     err = ensure(browser=True)
     if err:
         return "Error: " + err
+    yours = _wait_for_you()
+    if yours and act != "open":
+        act = "state"                                        # the numbers of the elements are not the same any more
     payload = {"url": url, "ref": ref, "text": text, "submit": submit in (True, "true", "True", 1, "1"), "x": x, "y": y}
     try:
         d = _call(act, payload)
@@ -367,6 +460,8 @@ def browser(action: str, url: str = "", ref: int = 0, text: str = "", submit: bo
         return f"Error: the browser did not answer ({type(e).__name__}: {e})"
     shot = d.pop("screenshot", None)
     out = _page_text(d)
+    if yours:
+        out = "(The user had taken the browser over and has given it back. Your last action was not done: this is the page as they left it. Go on from here.)\n" + out
     if shot:
         raw = base64.b64decode(shot)
         name = tools._save_shot(raw, "jpg")

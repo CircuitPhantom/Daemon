@@ -8,18 +8,24 @@ without one, so it uses no memory while nobody browses. Its cookies and site sto
 
 Actions: open(url) state() text() click(ref | x,y) type(ref, text, submit) select(ref, text) press(keys)
          scroll(text=down|up) back() screenshot() tabs() tab(ref) close()
+GET /frame?since=N  the newest picture of the page while somebody watches (the "Watch" button in the chat). It waits
+until there is a newer one than N. POST /hand  {"do": click|double|move|type|key|scroll, "x", "y", "text"}: you, not the model.
 Every action except text/close/tabs answers with the page state: url, title, the start of the visible text, and the
 elements you can use, numbered: "[3] button Sign in". Those numbers are the `ref` of the next action.
 """
 import base64
 import json
 import os
+import queue
 import re
+import threading
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import Error as PWError, sync_playwright
 
+VERSION = 2                            # workspace.py puts a newer copy of this file into a running container
 TOKEN = os.environ.get("DAEMON_WS_TOKEN", "")
 PORT = int(os.environ.get("DAEMON_WS_PORT", "8765"))
 PROFILE = os.environ.get("DAEMON_WS_PROFILE", "/work/.browser")
@@ -46,7 +52,8 @@ ELEMENTS_JS = r"""(max) => {
     let extra = '';
     if (tag === 'a') extra = ' -> ' + (e.getAttribute('href') || '').slice(0, 80);
     if (tag === 'input' && ['checkbox', 'radio'].includes(type)) extra = e.checked ? ' (checked)' : ' (not checked)';
-    if ((tag === 'input' || tag === 'textarea') && !['checkbox', 'radio', 'submit', 'button'].includes(type) && e.value)
+    if (type === 'password') { extra = e.value ? ' (filled in)' : ' (empty)'; if (label === e.value) label = e.getAttribute('placeholder') || e.getAttribute('name') || ''; }
+    else if ((tag === 'input' || tag === 'textarea') && !['checkbox', 'radio', 'submit', 'button'].includes(type) && e.value)
       extra = ' value="' + String(e.value).slice(0, 40) + '"';
     if (tag === 'select') extra = ' selected="' + (e.options[e.selectedIndex] || {}).text + '"';
     out.push('[' + n + '] ' + tag + (type ? ':' + type : '') + ' ' + label.slice(0, 80) + extra);
@@ -117,6 +124,7 @@ def _close():
     _save()
     ctx, browser, play = pw["ctx"], pw["browser"], pw["play"]
     pw.update(play=None, browser=None, ctx=None, page=None)
+    cast.update(page=None, cdp=None, jpg="")
     for step in (lambda: ctx and ctx.close(), lambda: browser and browser.close(), lambda: play and play.stop()):
         try:
             step()
@@ -172,12 +180,75 @@ def _target(page, a):
     return loc.first
 
 
+# ── somebody watches ──
+cast = {"n": 0, "jpg": "", "seen": 0.0, "page": None, "cdp": None, "new": threading.Condition()}
+
+
+def _frame(e):
+    with cast["new"]:
+        cast.update(n=cast["n"] + 1, jpg=e["data"])
+        cast["new"].notify_all()
+    try:
+        cast["cdp"].send("Page.screencastFrameAck", {"sessionId": e["sessionId"]})
+    except Exception:
+        pass
+
+
+def _cast():
+    """Starts, moves or stops the pictures. Only in the browser's own thread."""
+    want = _current() if pw["ctx"] is not None and time.time() - cast["seen"] < 6 else None
+    if want is cast["page"]:
+        return want is not None
+    if cast["cdp"] is not None:
+        try:
+            cast["cdp"].send("Page.stopScreencast")
+            cast["cdp"].detach()
+        except Exception:
+            pass
+    cast.update(page=want, cdp=None)
+    if want is None:
+        return False
+    try:
+        cast["cdp"] = pw["ctx"].new_cdp_session(want)
+        cast["cdp"].on("Page.screencastFrame", _frame)
+        cast["cdp"].send("Page.startScreencast", {"format": "jpeg", "quality": 60, "maxWidth": VIEW["width"], "maxHeight": VIEW["height"], "everyNthFrame": 1})
+    except PWError:
+        cast["page"] = None
+    return True
+
+
+def hand(page, a):
+    """Your own mouse and keyboard."""
+    do, text = str(a.get("do") or ""), str(a.get("text") or "")[:2000]
+    x, y = float(a.get("x") or 0), float(a.get("y") or 0)
+    if do in ("click", "double"):
+        page.mouse.click(x, y, click_count=2 if do == "double" else 1)
+    elif do == "move":
+        page.mouse.move(x, y)
+    elif do == "type":
+        page.keyboard.insert_text(text)
+    elif do == "key":
+        page.keyboard.press(text)
+    elif do == "scroll":
+        page.mouse.move(x, y)
+        page.mouse.wheel(0, float(a.get("dy") or 0))
+    elif do == "back":
+        page.go_back(wait_until="commit", timeout=8000)
+    elif do == "open":
+        page.goto(text if re.match(r"^https?:", text) else "https://" + text, wait_until="commit", timeout=20000)
+    else:
+        raise ValueError(f"unknown {do!r}")
+    return {"ok": True}
+
+
 def act(action, a):
     if action == "close":
         _close()
         return {"ok": True}
     _browser()
     page = _current()
+    if action == "hand":
+        return hand(page, a)
     if action == "open":
         url = str(a.get("url") or "").strip()
         if not url:
@@ -244,6 +315,49 @@ def act(action, a):
     raise ValueError(f"unknown action {action!r}")
 
 
+work = queue.Queue()                   # (action, arguments, done, box): Playwright runs in one thread, the requests in many
+
+
+def _do(action, a):
+    pw["last"] = time.time()
+    try:
+        out = act(action, a)
+    except (ValueError, PWError) as e:
+        out = {"error": str(e).split("\n")[0][:400]}
+        try:
+            out["url"] = pw["page"].url if pw["page"] else ""
+        except PWError:
+            pass
+        return {k: v for k, v in out.items() if v}
+    except Exception as e:                           # a crashed browser: start a fresh one next time
+        _close()
+        return {"error": f"the browser failed ({type(e).__name__}: {str(e)[:300]}); it restarts on the next action"}
+    pw["last"] = time.time()
+    if action != "hand":
+        _save()
+    return out
+
+
+def loop():
+    while True:
+        watched = False
+        try:
+            watched = _cast()
+        except Exception as e:
+            print("[watch]", type(e).__name__, e)
+        try:
+            action, a, done, box = work.get(timeout=0.01 if watched else 1)
+        except queue.Empty:
+            if watched:
+                _pause(40)                           # lets the pictures in
+                pw["last"] = time.time()
+            elif pw["ctx"] is not None and time.time() - pw["last"] > IDLE:
+                _close()                             # nobody browsed for a while: give the memory back
+            continue
+        box["out"] = _do(action, a)
+        done.set()
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code, data):
         body = json.dumps(data).encode()
@@ -253,48 +367,53 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _mine(self):
+        return bool(TOKEN) and self.headers.get("Authorization", "") == "Bearer " + TOKEN
+
     def do_GET(self):
-        if self.path == "/health":
-            return self._send(200, {"ok": True, "browser": pw["ctx"] is not None})
-        self._send(404, {"error": "not found"})
+        u = urlsplit(self.path)
+        if u.path == "/health":
+            return self._send(200, {"ok": True, "browser": pw["ctx"] is not None, "version": VERSION})
+        if u.path != "/frame":
+            return self._send(404, {"error": "not found"})
+        if not self._mine():
+            return self._send(401, {"error": "bad token"})
+        try:
+            since = int(parse_qs(u.query).get("since", ["0"])[0])
+        except ValueError:
+            since = 0
+        cast["seen"] = time.time()
+        if pw["ctx"] is None:
+            return self._send(200, {"open": False, "n": 0})
+        with cast["new"]:
+            cast["new"].wait_for(lambda: cast["jpg"] and cast["n"] != since, timeout=4)
+            n, jpg = cast["n"], cast["jpg"]
+        cast["seen"] = time.time()
+        self._send(200, {"open": True, "n": n, **({"jpg": jpg} if jpg and n != since else {})})
 
     def do_POST(self):
-        if not TOKEN or self.headers.get("Authorization", "") != "Bearer " + TOKEN:
+        if not self._mine():
             return self._send(401, {"error": "bad token"})
         try:
             n = min(int(self.headers.get("Content-Length") or 0), 1_000_000)
             a = json.loads(self.rfile.read(n) or b"{}")
         except ValueError:
             return self._send(400, {"error": "bad JSON"})
-        pw["last"] = time.time()
-        try:
-            out = act(self.path.strip("/"), a if isinstance(a, dict) else {})
-        except (ValueError, PWError) as e:
-            msg = str(e).split("\n")[0][:400]
-            return self._send(200, {"error": msg, **({"url": pw["page"].url} if pw["page"] else {})})
-        except Exception as e:                       # a crashed browser: start a fresh one next time
-            _close()
-            return self._send(200, {"error": f"the browser failed ({type(e).__name__}: {str(e)[:300]}); it restarts on the next action"})
-        pw["last"] = time.time()
-        _save()
-        self._send(200, out)
+        done, box = threading.Event(), {}
+        work.put((self.path.strip("/"), a if isinstance(a, dict) else {}, done, box))
+        if not done.wait(120):
+            return self._send(200, {"error": "the browser is busy"})
+        self._send(200, box["out"])
 
     def log_message(self, fmt, *args):
         pass
 
 
-class Server(HTTPServer):
-    timeout = 30
-
-    def handle_timeout(self):
-        if pw["ctx"] is not None and time.time() - pw["last"] > IDLE:
-            _close()                                  # nobody browsed for a while: give the memory back
-
-
 if __name__ == "__main__":
     if not TOKEN:
         print("DAEMON_WS_TOKEN is not set: every request is refused")
-    srv = Server(("0.0.0.0", PORT), Handler)
-    print(f"browserd on :{PORT}")
-    while True:                                       # one request at a time (Playwright's sync API is single-threaded)
-        srv.handle_request()
+    srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    print(f"browserd {VERSION} on :{PORT}")
+    loop()                                            # Playwright's sync API is single-threaded: it stays in this one

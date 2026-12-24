@@ -110,11 +110,11 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/project"
 
 copied=()
-for f in config.yaml .env tasks.yaml tasks_state.json calendar.json memory.json reminders.json inbox.json jobs.json triggers.json mytools.json promises.json learn.json care_state.json \
+for f in config.yaml .env tasks.yaml tasks_state.json calendar.json memory.json reminders.json inbox.json jobs.json triggers.json mytools.json promises.json ideas.json learn.json care_state.json \
          tool_log.jsonl spotify_token.json tts_usage.json llm_usage.json; do
   [[ -f "$HERE/$f" ]] && cp -a "$HERE/$f" "$STAGE/project/" && copied+=("$f")
 done
-for d in chats runs memory static/lib sound/live/custom; do
+for d in chats runs memory apps static/lib sound/live/custom; do
   if [[ -d "$HERE/$d" ]]; then
     mkdir -p "$STAGE/project/$(dirname "$d")"
     cp -a "$HERE/$d" "$STAGE/project/$d"

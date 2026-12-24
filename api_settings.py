@@ -1,9 +1,11 @@
 """Dashboard API for settings: model, tools and profiles, voices, cloud model, PIN lock, small preferences, Signal and
 phone status, and the tool approvals / tool log (Settings > Security)."""
+import json
 import re
+import threading
 
 from fastapi import APIRouter, Body, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 import auth
@@ -18,11 +20,13 @@ import scheduler
 import signal_bot
 import toolguard
 import tools
+import trick
 import twilio_call
 import uploads
 import voice
 
 router = APIRouter()
+_tricking = threading.Lock()
 
 
 def _bad_request(e):
@@ -362,7 +366,7 @@ def security_get():
     model_config.reload_if_changed()
     c = model_config.security
     names = [t for t in toolguard.CHOICES if t in tools.available_functions]
-    return {"confirm": c["confirm"], "confirm_tools": list(c["confirm_tools"]), "confirm_seconds": c["confirm_seconds"],
+    return {"confirm": c["confirm"], "outside": c["outside"], "confirm_tools": list(c["confirm_tools"]), "confirm_seconds": c["confirm_seconds"],
             "choices": names, "desc": {n: (tools.available_functions[n].__doc__ or "").strip().split("\n")[0] for n in names}}
 
 
@@ -373,6 +377,10 @@ def security_set(body: dict = Body(...)):
         if not isinstance(body["confirm"], bool):
             _bad_request("confirm must be true or false")
         c["confirm"] = body["confirm"]
+    if "outside" in body:
+        if not isinstance(body["outside"], bool):
+            _bad_request("outside must be true or false")
+        c["outside"] = body["outside"]
     if "confirm_tools" in body:
         t = body["confirm_tools"]
         if not isinstance(t, list) or any(not isinstance(x, str) or x not in tools.available_functions for x in t):
@@ -399,6 +407,22 @@ def approvals_answer(rid: str, body: dict = Body(...)):
     if not toolguard.answer(rid, body["ok"]):
         raise HTTPException(status_code=404, detail="this request is no longer open")
     return {"ok": True}
+
+
+@router.post("/api/security/trick")
+def security_trick():
+    """Plays the attacks in trick.py with your model, one line of JSON per attack. Nothing real happens."""
+    if not _tricking.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="it is already running")
+
+    def lines():
+        try:
+            yield json.dumps({"total": len(trick.ATTACKS), "model": llm.model_for("chat")}) + "\n"
+            for r in trick.run(conv.client):
+                yield json.dumps(r, ensure_ascii=False) + "\n"
+        finally:
+            _tricking.release()
+    return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @router.get("/api/toollog")
@@ -440,6 +464,10 @@ def care_set(body: dict = Body(...)):
                 if not isinstance(v, str) or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v.strip()):
                     _bad_request(f"{k} must look like 10:00")
                 c[k] = v.strip()
+            elif k == "ideas":
+                if v not in ("off", "watch", "on"):
+                    _bad_request("ideas must be off, watch or on")
+                c[k] = v
             else:
                 c[k] = str(v).strip()[:60]
         model_config.save()

@@ -9,8 +9,10 @@ from datetime import date, datetime, timedelta
 from fastapi import APIRouter
 
 import agenda
+import apps
 import chats
 import conversation as conv
+import initiative
 import jobs
 import model_config
 import monitor
@@ -113,6 +115,9 @@ def home():
         "end": datetime.combine(now.date() + timedelta(days=1), datetime.min.time(), now.tzinfo).timestamp(), "tz": str(scheduler.get_tz()),
         "ahead": ahead, "done": done[:6],
         "ran": [x for x in done if x["at"] >= start.timestamp() and x["kind"] == "run"],
+        "apps": _part("apps", lambda: [a for a in apps.items() if a.get("kind") == "app"][:4], []),
+        "ideas": _part("ideas", lambda: [{"id": x["id"], "say": x["say"]} for x in initiative.view()["items"]
+                                         if x["state"] in ("shadow", "told") and not x["verdict"] and now.timestamp() - x["at"] < 86400][:2], []),
         "chats": _part("chats", lambda: [c for c in chats.listing(8) if c["turns"]][:5], []),
     }
 

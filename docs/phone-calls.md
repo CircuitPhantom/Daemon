@@ -46,6 +46,8 @@ When Daemon rings you for a **reminder**, an **event** or the **morning plan**, 
 the rest of the day), and you can answer right away ("done", "move it to six"). It starts 2.5 seconds after you pick up (`phone.answer_wait_ms`), or right after your "hello". The Signal message stays exact. If the model needs longer than 12 seconds
 or leaves the point out, the plain sentence is said instead (`spoken.py`).
 
+If you hang up while Daemon is still working on something, it finishes and writes you the answer on Signal (`live_voice.finish`).
+
 Safety built in: the webhook needs a valid Twilio signature and must come from `twilio_to` (your number); the audio socket needs a one-time token; one call at a time; every call has a time limit (`phone.max_minutes`) and hangs up after silence (`phone.silence_seconds`). Never expose the dashboard port (8000) to the internet.
 
 If it hears too little or too much, tune `phone.speech_level`, `noise_mult`, `min_speech_ms` and `barge_ms` (comments in `config.example.yaml`; the dashboard has sliders under Connections).

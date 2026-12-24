@@ -24,7 +24,10 @@ manage a calendar and reminders, play Spotify, call you on the phone, use [MCP s
 - **Live calls**: realtime speech-to-text, it hears when you are done, can be interrupted, shows cards while you talk, looks through your camera ([more](docs/live-voice.md))
 - **Control mode**: it works on your laptop while you are still talking ([more](docs/control-mode.md))
 - **Automation**: cron-style scheduled tasks, [event triggers](docs/triggers.md), background jobs, morning plan, evening summary, reminders that wait for your "done", phone calls through Twilio
-- **Grows with you**: [MCP servers](docs/mcp.md), [small tools it writes itself](docs/own-tools.md) (you approve each one), its own [workspace container](docs/workspace.md) with a browser
+- **Grows with you**: [MCP servers](docs/mcp.md), [small tools it writes itself](docs/own-tools.md) (you approve each one), its own [workspace container](docs/workspace.md) with a browser you can watch live and take over
+- **Apps in the chat**: calculators, boards, quizzes it draws for you, which keep their state ([more](docs/apps.md))
+- **Hard to trick**: text from web pages and files cannot make it act without your yes, with a self-test ([more](docs/outside-text.md))
+- **Speaks up by itself**, if you want: notices what does not fit in your plans and picks the right moment ([more](docs/ideas.md))
 - **Undo** for what it changed in your calendar, reminders, notes, memory and files
 - **Start screen**: your day on one line (your plans above, Daemon's own work below), what comes next, recent chats and how the server is doing
 - **Voice**: wake word ("hey daemon"), local Whisper or cloud speech-to-text, Kokoro / Edge / ElevenLabs voices
@@ -72,6 +75,9 @@ Open <http://127.0.0.1:8000>. The full walk-through is in [docs/getting-started.
 | [Memory](docs/memory.md) | Pages, learning from chats, correcting it |
 | [Event triggers](docs/triggers.md) | Do something when a page, a price, a repository... changes, webhooks |
 | [MCP servers](docs/mcp.md) | Tools of other services and programs |
+| [Apps](docs/apps.md) | Interactive pages in the chat, MCP Apps |
+| [Text from outside](docs/outside-text.md) | How it is kept from acting on what a page tells it |
+| [Speaks up by itself](docs/ideas.md) | What it notices, when and where it tells you |
 | [Own tools, undo, promises](docs/own-tools.md) | Tools Daemon writes itself, taking things back, asking about your plans |
 | [Workspace](docs/workspace.md) | Daemon's own container with a browser |
 | [Troubleshooting](docs/troubleshooting.md) | Common errors |

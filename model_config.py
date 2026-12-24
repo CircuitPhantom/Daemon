@@ -207,6 +207,7 @@ DEFAULTS = {
         "match_tone": True,           # whisper and it whispers back; talk fast and it keeps it short (voice_tone.py)
         "only_my_voice": False,       # leave out other voices (TV, other people) once it has learned yours (speaker.py)
         "voice_match": 40,            # ...how alike a voice must be to count as yours, in percent (lower = lets more through)
+        "finish": True,               # you hang up while it is still working: it goes on, and the answer comes on Signal
         "camera": True,               # the camera button in a web call (live_camera.py)
         "camera_px": 1280,            # longer side of the pictures it sends; smaller = cheaper and faster, but less detail
     },
@@ -232,6 +233,10 @@ DEFAULTS = {
         "evening": False,             # an evening message: what was today, what is open, what tomorrow brings
         "evening_time": "21:30",
         "evening_call": False,        # ring and say it
+        "ideas": "off",               # Daemon speaks up by itself (initiative.py): off, watch (only lists what it would have said), on
+        "ideas_act": True,            # it may set a reminder or a calendar entry by itself (you can undo it), everything else it asks
+        "ideas_quiet_time": "22:30",  # from here...
+        "ideas_morning_time": "08:00",  # ...to here it says nothing
         "briefing_city": "",          # a city name adds the weather to the morning plan (wttr.in), empty = no weather
     },
     # Web search for the web_search tool (see search.py)
@@ -309,6 +314,7 @@ DEFAULTS = {
         "confirm": True,              # ask before the confirm_tools run (dashboard buttons, or "yes"/"no" on Signal)
         "confirm_tools": ["execute_command", "write_file", "send_file", "screenshot"],
         "confirm_seconds": 90,        # no answer in time = not run
+        "outside": True,              # text from web pages, files and other services cannot make Daemon do things by itself (outside.py)
     },
     # Tools of other programs and services (mcp_client.py, Settings > MCP). servers: name -> {url, headers} or {command, args, env}
     "mcp": {"enabled": True, "servers": {}},
@@ -365,7 +371,7 @@ DEFAULT_PROFILES = {
     "Read only": READ_ONLY,
     "Assistant": READ_ONLY + ["remind_me", "list_reminders", "cancel_reminder", "send_message", "call_me", "calendar_add",
                                   "calendar_update", "calendar_delete", "write_file", "send_file", "inbox_add", "inbox_search", "inbox_recent",
-                                  "inbox_delete", "start_job", "show_card", "undo", "make_tool", "add_trigger", "list_triggers", "remove_trigger"],
+                                  "inbox_delete", "start_job", "show_card", "show_app", "undo", "make_tool", "add_trigger", "list_triggers", "remove_trigger"],
     "Desktop": READ_ONLY + ["remind_me", "list_reminders", "cancel_reminder", "media_control", "volume",
                             "clipboard_read", "clipboard_write", "open_url", "open_app", "spotify_play", "spotify_devices",
                             "spotify_transfer"],
@@ -385,7 +391,7 @@ _HEADER = (
     "# tools: enabled tools (execute_command, read_file, fetch_url)\n"
     "# memory: persistent notes for chats (enabled, auto_save). Tasks never use them.\n"
     "# search: web search (provider, brave_key, searxng_url, results, region). jobs: background jobs started with /job (max_running, timeout_minutes, tools). computer: mouse and keyboard control through the laptop agent (max_actions, blocked_keys).\n"
-    "# llm: the cloud model (base_url, api_key, model; Anthropic, Groq, NVIDIA...). elevenlabs: cloud voice with fallback to the local one (api_key, voice_id, local_only...). edge_tts: free Edge voice (enabled, voice, rate, pitch, fallback). uploads: photos and files sent from the dashboard and Signal (enabled, dir, max_mb, max_chars, vision). security: ask before risky tools (confirm, confirm_tools, confirm_seconds). care: Signal alerts when something breaks, weekly memory check, morning plan extras (watchdog, memory_review, briefing_extras, briefing_city...). stt_cloud: speech-to-text in the cloud with local fallback (api_key, base_url, model). live_voice: live listening on the web call (model for judging pauses, backchannels). workspace: Daemon's own container on the server for ws_run and browser (workspace_setup.py). limits: rounds per message, browser rounds, tool timeouts and output size. satellite: laptop agent for the microphone and desktop tools (satellite_setup.py). auth: PIN lock for the dashboard (enabled: false turns it off). calendar: daily plan call (briefing, briefing_time). wake: wake word on this computer's microphone. signal: chat over Signal (signal_bot.py). tool_profiles: named tool sets for the web UI.\n"
+    "# llm: the cloud model (base_url, api_key, model; Anthropic, Groq, NVIDIA...). elevenlabs: cloud voice with fallback to the local one (api_key, voice_id, local_only...). edge_tts: free Edge voice (enabled, voice, rate, pitch, fallback). uploads: photos and files sent from the dashboard and Signal (enabled, dir, max_mb, max_chars, vision). security: ask before risky tools (confirm, confirm_tools, confirm_seconds; outside: text from web pages and files cannot make Daemon act by itself). care: Signal alerts when something breaks, weekly memory check, morning plan extras (watchdog, memory_review, briefing_extras, briefing_city...). stt_cloud: speech-to-text in the cloud with local fallback (api_key, base_url, model). live_voice: live listening on the web call (model for judging pauses, backchannels). workspace: Daemon's own container on the server for ws_run and browser (workspace_setup.py). limits: rounds per message, browser rounds, tool timeouts and output size. satellite: laptop agent for the microphone and desktop tools (satellite_setup.py). auth: PIN lock for the dashboard (enabled: false turns it off). calendar: daily plan call (briefing, briefing_time). wake: wake word on this computer's microphone. signal: chat over Signal (signal_bot.py). tool_profiles: named tool sets for the web UI.\n"
     "# app_aliases: names for open_app, e.g. spotify: spotify-launcher\n"
     "# spotify / spotify_aliases: for the spotify_play tool (client_id + client_secret from developer.spotify.com, and your own names for links)\n"
     "# Restart the server after changing stt/tts.\n"
@@ -751,7 +757,10 @@ def _apply(data):
     v = data.get("care") if isinstance(data.get("care"), dict) else {}
     for k, default in DEFAULTS["care"].items():
         x = v.get(k, default)
-        if isinstance(default, bool):
+        if k == "ideas":                                     # on and off without quotes are true and false in YAML
+            x = {True: "on", False: "off"}.get(x, x) if isinstance(x, bool) else x
+            care[k] = x if x in ("off", "watch", "on") else default
+        elif isinstance(default, bool):
             care[k] = x if isinstance(x, bool) else default
         elif isinstance(default, int):
             hi = {"memory_review_day": 6, "disk_free_percent": 100, "nag_minutes": 720, "nag_times": 50, "nag_call": 50}.get(k, 100_000)
@@ -816,6 +825,7 @@ def _apply(data):
             uploads[k] = str(x).strip() if isinstance(x, (str, int, float, bool)) else default
 
     v = data.get("security") if isinstance(data.get("security"), dict) else {}
+    security["outside"] = v["outside"] if isinstance(v.get("outside"), bool) else DEFAULTS["security"]["outside"]
     security["confirm"] = v["confirm"] if isinstance(v.get("confirm"), bool) else DEFAULTS["security"]["confirm"]
     t = v.get("confirm_tools")
     security["confirm_tools"] = ([tools.canonical(str(x)) for x in t if str(x).strip()] if isinstance(t, list)

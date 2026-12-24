@@ -26,6 +26,15 @@ tool needs it; `podman stop daemon-ws` stops it. When the container runs but can
 gone), Daemon starts it again by itself; what was running inside is ended by that. `python workspace_setup.py --rebuild` builds the image again with newer
 packages; `--off` turns it off.
 
+## Watch it, take over, give it back
+
+When Daemon uses the browser, **Watch Daemon in the browser** appears in the chat. It opens a small live picture of the page. **Take over** gives
+you the mouse and keyboard, for a login, a code or a CAPTCHA; Daemon waits meanwhile. **Give it back** and it goes on from the page as you
+left it. When you are gone for 90 seconds it goes on by itself. On a phone, use the text field below the picture.
+
+What you type is not logged and not shown to the model, and it only sees *that* a password field is filled in. After an update Daemon
+puts the new browser service into the container by itself; the image does not have to be built again.
+
 ## Safety
 
 - The container sees only `/work` and (read only) `/uploads`: not Daemon's code, not `.env`, not your home folder.

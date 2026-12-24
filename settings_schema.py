@@ -60,6 +60,7 @@ GROUPS = [
         F("match_tone", "Match my tone", "Whispers back when you whisper, keeps it short when you talk fast"),
         F("only_my_voice", "Only my voice", "Leaves out the TV and other people. Teach it your voice first (Voice recognition)"),
         F("voice_match", "Counts as my voice above", "Lower = lets more through, higher = stricter", 10, 80, unit="%"),
+        F("finish", "Finish after hanging up", "When you end a call while Daemon is still working, it goes on and sends you the answer on Signal"),
         F("camera", "Live camera", "The camera button in a call: Daemon sees what you show it"),
         F("camera_px", "Camera picture size", "The longer side. Smaller = cheaper and faster, less detail", 480, 1920, unit="px"),
         F("realtime_service", "Realtime speech-to-text", "The words arrive while you talk. ElevenLabs uses its credits, and only while you talk",
@@ -222,6 +223,13 @@ GROUPS = [
     ("care", "care", "What you said you would do", [
         F("promises", "Ask about it", "\"I'll look at it tomorrow\": Daemon asks once, that evening. The list is in Tasks"),
         F("promise_time", "Ask at", "", kind=TIME),
+    ]),
+    ("care", "care", "Speaks up by itself", [
+        F("ideas", "Tell me what it notices", "It looks at your calendar, plans, memory and recent messages together. Every idea is in Tasks, with what it rests on",
+          choices=[["off", "Off"], ["watch", "Only list it in Tasks"], ["on", "Tell me at a good moment"]]),
+        F("ideas_act", "Small steps without asking", "A reminder or a calendar entry. You are told and can undo it"),
+        F("ideas_quiet_time", "Quiet from", kind=TIME),
+        F("ideas_morning_time", "Until", kind=TIME),
     ]),
     ("care", "care", "Evening summary", [
         F("evening", "Send a summary in the evening", "What was today, what is open, what tomorrow brings"),

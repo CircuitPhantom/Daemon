@@ -106,6 +106,11 @@ Say "look that up while we go on": Daemon starts a [background job](tasks.md) (t
 talking with you. When it is done, it tells you at the next pause. If the call ends first, or there is no pause within two
 minutes, the result comes on Signal as usual. The same on phone calls.
 
+## Hanging up while it works
+
+Hang up while Daemon is still working on your question and it finishes: the answer comes on Signal. The same on phone calls. Stop it with
+the Stop button before you hang up, or switch it off with `live_voice.finish: false`.
+
 ## Live cards
 
 With the `show_card` tool on, Daemon puts what is easier to see than to hear next to what it says: timers, lists, tables, bar

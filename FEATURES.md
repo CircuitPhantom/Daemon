@@ -17,6 +17,7 @@ Desktop, Full (every tool) or your own (`tool_profiles` in `config.yaml`). Tools
 | Events | `add_trigger`, `list_triggers`, `remove_trigger` ([docs](docs/triggers.md)) |
 | Workspace | `ws_run`, `browser` ([docs](docs/workspace.md)) |
 | Memory | `remember`, `open_memory`, `forget`, `search_past` ([docs](docs/memory.md)) |
+| Apps | `show_app`: interactive pages in the chat ([docs](docs/apps.md)) |
 | In a call | `show_card`: timers, lists, tables, charts on the screen ([docs](docs/live-voice.md)) |
 | Its own and other tools | `make_tool`: tools it writes itself ([docs](docs/own-tools.md)), tools of [MCP servers](docs/mcp.md), `undo` |
 | Desktop (runs on the laptop agent when connected) | `media_control`, `volume`, `clipboard_read`, `clipboard_write`, `open_url`, `open_app` |

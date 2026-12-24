@@ -65,6 +65,8 @@ def parse_buttons(text):
 def describe(c):
     """The card in words, for the model when a chat is opened again."""
     k = c["kind"]
+    if k == "app":
+        return f"an app you made: \"{c['title']}\"" if not c.get("server") else f"the app of {c['server']}: \"{c['title']}\""
     if k == "list":
         body = "; ".join(("[x] " if i["done"] else "[ ] ") + i["text"] for i in c["items"])
     elif k == "table":

@@ -15,7 +15,7 @@ import model_config
 # Bump this number in BOTH places when the page and the server must be updated together:
 # here, and in index.html (<meta name="daemon-ui" content="...">). A page or server file that did not get copied
 # shows up as a mismatch in /api/health, in doctor.py, in the log at startup and as a banner on the page.
-UI_VERSION = 12
+UI_VERSION = 13
 STARTED = time.time()
 HERE = Path(__file__).resolve().parent
 _seen = {"laptop": 0.0}                # when the laptop agent was last connected

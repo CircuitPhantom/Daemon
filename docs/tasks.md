@@ -28,4 +28,5 @@ Create them in the dashboard (Tasks drawer) or edit `tasks.yaml` by hand (the se
 - **Evening summary** (off by default, `care.evening`, Settings > Automation): on Signal, and as a call if you like, what was today, what is still open and what tomorrow brings.
 - When Signal does not work, a reminder is tried again for a day, and after 2 minutes your phone rings if [calls](phone-calls.md) are set up (`notify.twilio_fallback: false` turns that off).
 - **Calendar** events (dashboard or by asking) can send a daily plan at `calendar.briefing_time`, optionally with a phone call that reads it aloud.
+- **Speaks up by itself** (off by default): notices what does not fit together in your plans and tells you at a good moment. See [ideas.md](ideas.md).
 - **Care** (`care:` in `config.yaml`, Settings > Automation): Signal alerts when the disk is nearly full, the backup is old, Tailscale or the laptop agent is down, plus a weekly check for duplicate or very old memories.

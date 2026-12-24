@@ -38,7 +38,7 @@ class Fake:
         if role=="user" and "needle" in content:
             call=N(function=N(name="web_search", arguments={"query":"needle facts"}))
             return N(message=N(content="", thinking="", tool_calls=[call], role="assistant"))
-        text=("Long. "*400) if self.long else "Done: "+(content[:30] if role=="tool" else "plain")+"\n\nSources: https://x.example"
+        text=("Long. "*400) if self.long else "Done: "+(content.split(">\n",1)[-1][:30] if role=="tool" else "plain")+"\n\nSources: https://x.example"
         return N(message=N(content=text, thinking="", tool_calls=None, role="assistant"))
 fake=Fake(); jobs.manager.client=fake
 

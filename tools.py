@@ -2317,6 +2317,26 @@ def show_card(kind: str, title: str, content: str, buttons: str = "") -> str:
     return fn(str(kind), str(title), str(content), str(buttons or "")) if fn else "Error: there is no screen to show it on"
 
 
+def show_app(title: str, html: str = "", data: str = "", edit: str = "") -> str:
+    """
+    Put a small interactive app into the chat: planner, calculator, quiz, game, simulator, comparison, form. The same title changes that app
+    Write only the body: HTML with inline <style> and <script>. No network, no files from elsewhere: draw with svg, canvas or css.
+    The dark style is there already: h2, p, label, button, input, select, textarea, table and range look right; classes row, grid,
+    card, big, muted, primary, chip; colours var(--text) var(--muted) var(--line) var(--panel) var(--you) var(--daemon) var(--warn).
+    It has to work at 330 px width. JS: daemon.state = what was saved (null at first); call daemon.save(obj) whenever the user
+    changes something, you read it with their next message; daemon.ask("text") in a click handler sends you a message as the user;
+    daemon.data = your data, daemon.onData(fn) runs when you send new data. No alert, prompt or localStorage
+
+    Args:
+      title: Short name
+      html: The whole app, when it is new or changes a lot
+      data: JSON for the app (optional). Alone it updates an open app without reloading it
+      edit: A small change to an app: "<<<<", old text, "====", new text, ">>>>", each on its own line. Only the title: you get its html
+    """
+    fn = _hook("show_app")
+    return fn(str(title), str(html or ""), data, str(edit or "")) if fn else "Error: there is no screen to show it on"
+
+
 # ───────────────────────── inbox (inbox.py, imported when used: the laptop agent does not have it) ─────────────────────────
 def _inbox():
     import inbox
@@ -2389,6 +2409,7 @@ available_functions = {
     'computer': computer,
     'start_job': start_job,
     'show_card': show_card,
+    'show_app': show_app,
     'inbox_add': inbox_add,
     'inbox_search': inbox_search,
     'inbox_recent': inbox_recent,
