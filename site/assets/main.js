@@ -1,4 +1,4 @@
-/* Daemon promo site. Vanilla JS, no dependencies, no network requests. */
+/* Daemon's website. Vanilla JS, no dependencies, no network requests. */
 (function () {
   'use strict';
   var doc = document, root = doc.documentElement;
@@ -62,15 +62,14 @@
       ctx.lineWidth = 1;
       for (var e = 0; e < edges.length; e++) {
         var a = pts[edges[e][0]], b = pts[edges[e][1]];
-        var d = (a.d + b.d) / 2, mix = Math.max(0, Math.min(1, (a.sx + b.sx) / 2 / w));
+        var d = (a.d + b.d) / 2;
         var al = 0.05 + d * d * (0.4 + energy * 0.3);
-        // purple on the left, blue on the right
-        ctx.strokeStyle = 'rgba(' + Math.round(150 - 70 * mix) + ',' + Math.round(112 + 30 * mix) + ',255,' + al.toFixed(3) + ')';
+        ctx.strokeStyle = 'rgba(141,179,201,' + al.toFixed(3) + ')';
         ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
       }
       for (var j = 0; j < N; j++) {
         var q = pts[j];
-        ctx.fillStyle = 'rgba(205,198,255,' + (0.12 + q.d * 0.7).toFixed(3) + ')';
+        ctx.fillStyle = 'rgba(235,236,236,' + (0.12 + q.d * 0.7).toFixed(3) + ')';
         ctx.beginPath(); ctx.arc(q.sx, q.sy, 0.7 + q.d * 1.3, 0, 6.2832); ctx.fill();
       }
       // signals travelling along the wires
@@ -80,8 +79,8 @@
         var A = pts[edges[sp.e][0]], B = pts[edges[sp.e][1]];
         var px = A.sx + (B.sx - A.sx) * sp.t, py = A.sy + (B.sy - A.sy) * sp.t, dd = (A.d + B.d) / 2;
         var g = ctx.createRadialGradient(px, py, 0, px, py, 9);
-        g.addColorStop(0, 'rgba(225,220,255,' + (0.25 + dd * 0.75).toFixed(3) + ')');
-        g.addColorStop(1, 'rgba(110,90,255,0)');
+        g.addColorStop(0, 'rgba(205,228,240,' + (0.25 + dd * 0.75).toFixed(3) + ')');
+        g.addColorStop(1, 'rgba(141,179,201,0)');
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, 9, 0, 6.2832); ctx.fill();
       }
     }
@@ -127,82 +126,39 @@
     };
   })();
 
-  /* ---------- Hero: headline reveal + typed prompts ---------- */
-  var h1 = $('#headline');
-  if (h1 && !reduced.matches) {
-    var words = h1.textContent.trim().split(/\s+/);
-    h1.setAttribute('aria-label', h1.textContent.trim());
-    h1.textContent = '';
-    words.forEach(function (word, i) {
-      var outer = doc.createElement('span'), inner = doc.createElement('span');
-      outer.className = 'w'; outer.setAttribute('aria-hidden', 'true');
-      inner.style.setProperty('--i', i); inner.textContent = word;
-      outer.appendChild(inner); h1.appendChild(outer);
-      h1.appendChild(doc.createTextNode(' '));
-    });
-    h1.classList.add('split');
-    requestAnimationFrame(function () { requestAnimationFrame(function () { h1.classList.add('go'); }); });
-  }
-  requestAnimationFrame(function () { var hero = $('.hero'); if (hero) hero.classList.add('loaded'); });
-
-  // Each line is a real tool from FEATURES.md and a behaviour described in the docs.
-  var lines = [
-    ['call me when the build is done', 'call_me', 'Your phone rings and Daemon reads you the result.'],
-    ['remind me at 18:00 to call mom', 'remind_me', 'A Signal message arrives at 18:00.'],
-    ['search the web for today’s tech news', 'web_search', 'It finds the pages, reads them and sums them up.'],
-    ['tell me when this page changes', 'add_trigger', 'It checks the page and writes to you on Signal.'],
-    ['pause the music', 'media_control', 'Runs on your laptop, through the agent.'],
-    ['undo that', 'undo', 'Takes back what the last answer changed.'],
-    ['check the disk usage', 'execute_command', 'Asks for your approval, then runs the command.'],
-    ['open x.com and introduce yourself', 'computer', 'Looks at the screen, then uses mouse and keyboard.']
-  ];
-  var sayText = $('#say-text'), sayOut = $('#say-out'), sayTool = $('#say-tool'), sayDoes = $('#say-does');
-  if (sayText && !reduced.matches) {
-    var li = 0, timer = 0;
-    var wait = function (ms, fn) { timer = setTimeout(fn, ms); };
-    var type = function (text, i) {
-      sayText.textContent = text.slice(0, i);
-      if (i < text.length) return wait(34 + Math.random() * 50, function () { type(text, i + 1); });
-      sayTool.textContent = lines[li][1]; sayDoes.textContent = lines[li][2];
-      sayOut.classList.remove('hide'); sphere.pulse();
-      wait(3400, erase);
+  /* ---------- The day line: opens at the visitor's own time ---------- */
+  var day = $('#day');
+  if (day) {
+    var marks = $$('.mark', day), clock = $('#now');
+    var pick = function (btn, byHand) {
+      marks.forEach(function (m) {
+        m.setAttribute('aria-pressed', String(m === btn));
+        m.parentNode.classList.toggle('on', m === btn);
+      });
+      if (byHand) sphere.pulse();
     };
-    var erase = function () {
-      sayOut.classList.add('hide');
-      var step = function () {
-        var s = sayText.textContent;
-        if (s.length) { sayText.textContent = s.slice(0, -1); return wait(14, step); }
-        li = (li + 1) % lines.length;
-        wait(350, function () { type(lines[li][0], 1); });
-      };
-      step();
+    var hour = function (m) { return parseFloat(m.parentNode.style.getPropertyValue('--at')); };
+    var tick = function () {
+      var d = new Date(), h = d.getHours() + d.getMinutes() / 60, two = function (n) { return (n < 10 ? '0' : '') + n; };
+      day.style.setProperty('--now', (h / 24).toFixed(4));
+      day.style.setProperty('--shift', h < 2 ? '-8px' : h > 22 ? 'calc(-100% + 8px)' : '-50%');
+      marks.forEach(function (m) { m.parentNode.classList.toggle('done', hour(m) <= h); });
+      clock.textContent = two(d.getHours()) + ':' + two(d.getMinutes());
+      $$('.hours span', day).forEach(function (s, i) { s.style.visibility = Math.abs(i * 6 - h) < (window.innerWidth < 860 ? 3 : 1.3) ? 'hidden' : ''; });
+      return h;
     };
-    sayText.textContent = ''; sayOut.classList.add('hide');
-    wait(1700, function () { type(lines[0][0], 1); });
-    doc.addEventListener('visibilitychange', function () {   // do not type into a hidden tab
-      if (doc.hidden) { clearTimeout(timer); }
-      else { clearTimeout(timer); sayText.textContent = ''; sayOut.classList.add('hide'); wait(400, function () { type(lines[li][0], 1); }); }
+    tick(); setInterval(tick, 20000); window.addEventListener('resize', tick);
+    marks.forEach(function (m) { m.addEventListener('click', function (ev) { ev.stopPropagation(); pick(m, true); }); });
+    $('ol', day).addEventListener('click', function (ev) {       // a tap next to a mark takes the nearest one
+      var r = this.getBoundingClientRect(); if (ev.clientY - r.top > 130) return;
+      var at = (ev.clientX - r.left) / r.width * 24;
+      pick(marks.slice().sort(function (a, b) { return Math.abs(hour(a) - at) - Math.abs(hour(b) - at); })[0], true);
     });
+    day.classList.add('draw');
   }
 
-  /* ---------- Scroll: progress bar, nav state, reveals ---------- */
-  var bar = $('.progress'), nav = $('.nav'), ticking = false;
-  function onScroll() {
-    ticking = false;
-    var max = root.scrollHeight - window.innerHeight;
-    if (bar) bar.style.setProperty('--p', max > 0 ? (window.scrollY / max).toFixed(4) : 0);
-    if (nav) nav.classList.toggle('stuck', window.scrollY > 20);
-  }
-  window.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
-  onScroll();
-
-  var reveals = $$('.reveal');
-  if ('IntersectionObserver' in window && !reduced.matches) {
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } });
-    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
-    reveals.forEach(function (el) { io.observe(el); });
-
+  /* ---------- Where you are, and the two lanes ---------- */
+  if ('IntersectionObserver' in window) {
     var links = $$('.nav nav a');
     var spy = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
@@ -211,26 +167,17 @@
       });
     }, { rootMargin: '-45% 0px -50% 0px' });
     $$('main section[id]').forEach(function (s) { spy.observe(s); });
-  } else {
-    reveals.forEach(function (el) { el.classList.add('in'); });
-  }
 
-  /* ---------- Feature tiles ---------- */
-  $$('.tile').forEach(function (tile) {
-    tile.addEventListener('pointermove', function (ev) {
-      var r = tile.getBoundingClientRect();
-      tile.style.setProperty('--mx', (ev.clientX - r.left) + 'px');
-      tile.style.setProperty('--my', (ev.clientY - r.top) + 'px');
-    }, { passive: true });
-  });
-  $$('.marquee-track').forEach(function (track) {     // duplicate once so the loop is seamless
-    track.innerHTML += track.innerHTML;
-    track.classList.add('run');
-  });
-  $$('.wave i').forEach(function (b, i) {
-    b.style.setProperty('--n', (i * 7) % 11);
-    b.style.setProperty('--h', Math.abs(Math.sin(i * 1.7)).toFixed(2));
-  });
+    var lanes = $('.lanes');
+    if (lanes && !reduced.matches) {
+      lanes.classList.add('wait');
+      var io = new IntersectionObserver(function (en) {
+        if (!en[0].isIntersecting) return;
+        lanes.classList.remove('wait'); lanes.classList.add('in'); io.disconnect();
+      }, { threshold: 0.4 });
+      io.observe(lanes);
+    }
+  }
 
   /* ---------- Tool profiles (lists copied from DEFAULT_PROFILES in model_config.py) ---------- */
   var READ_ONLY = ['read_file', 'list_directory', 'search_files', 'search_text', 'fetch_url', 'web_search',
@@ -248,7 +195,6 @@
   var box = $('#toolbox'), desc = $('#profile-desc');
   if (box && desc) {
     var chips = $$('code', box);
-    chips.forEach(function (c, i) { c.style.setProperty('--d', i); });
     var apply = function (name) {
       var p = PROFILES[name]; if (!p) return;
       var n = 0;

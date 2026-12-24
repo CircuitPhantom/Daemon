@@ -6,7 +6,7 @@
 <title>Daemon: a self-hosted assistant that talks, calls and does things</title>
 <meta name="description" content="Daemon is an open-source, self-hosted voice and chat assistant for Linux and Windows. Talk to it in your browser, on your phone, on Signal or on a phone call. It runs on your own server, uses tools on your computers and can work on your laptop while you are still talking.">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#1a1c1f">
 <link rel="canonical" href="https://circuitphantom.github.io/Daemon/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Daemon: a self-hosted assistant that talks, calls and does things">
@@ -23,111 +23,124 @@
 <meta name="twitter:image" content="https://circuitphantom.github.io/Daemon/assets/media/og.jpg">
 <link rel="icon" href="favicon.png" type="image/png" sizes="64x64">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="preload" href="assets/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/head.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/style.css">
 <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<div class="progress" aria-hidden="true"></div>
 
 <header class="nav">
-  <a class="brand" href="#top" aria-label="Daemon, back to top">
-    <img src="assets/media/logo.png" width="26" height="26" alt="">
-    <span>Daemon</span>
-  </a>
-  <nav aria-label="Sections">
-    <a href="#demo">Demo</a>
-    <a href="#live">Live</a>
-    <a href="#features">Features</a>
-    <a href="#how">How it fits</a>
-    <a href="#safety">Safety</a>
-    <a href="#limits">Good to know</a>
-  </nav>
-  <a class="btn btn-small" href="#quickstart">Quick start</a>
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Daemon, back to top">Daemon</a>
+    <nav aria-label="Sections">
+      <a href="#live">Live</a>
+      <a href="#demo">Dashboard</a>
+      <a href="#features">Features</a>
+      <a href="#how">How it fits</a>
+      <a href="#safety">Safety</a>
+      <a href="#limits">Good to know</a>
+    </nav>
+    <a class="btn btn-small" href="#quickstart">Quick start</a>
+  </div>
 </header>
 
 <main id="main">
 
 <!-- Hero -->
 <section class="hero" id="top">
-  <canvas class="sphere" id="sphere" aria-hidden="true"></canvas>
-  <div class="hero-glow" aria-hidden="true"></div>
-  <div class="wrap hero-inner">
-    <h1 id="headline">A self-hosted assistant that talks, calls, and actually does things on your computers.</h1>
-    <p class="lede">Talk to it in your browser, on your phone, on Signal, or on a normal phone call. It runs on your own server; you choose the language model.</p>
-
-    <div class="cta">
-      <a class="btn btn-primary" href="https://github.com/CircuitPhantom/Daemon">
-        <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 .2a8 8 0 0 0-2.5 15.6c.4.1.5-.2.5-.4v-1.4c-2.2.5-2.7-1-2.7-1-.4-.9-.9-1.2-.9-1.2-.7-.5.1-.5.1-.5.8.1 1.2.8 1.2.8.7 1.2 1.9.9 2.3.7.1-.5.3-.9.5-1.1-1.8-.2-3.6-.9-3.6-4 0-.9.3-1.6.8-2.1-.1-.2-.4-1 .1-2.1 0 0 .7-.2 2.2.8a7.500 7.500 0 0 1 4 0c1.500-1 2.200-.8 2.200-.8.5 1.100.2 1.900.1 2.100.5.5.8 1.200.8 2.100 0 3.100-1.900 3.800-3.600 4 .3.200.5.700.5 1.500v2.200c0 .2.100.5.500.4A8 8 0 0 0 8 .2Z"/></svg>
-        View on GitHub
-      </a>
-      <a class="btn" href="#quickstart">Quick start</a>
-    </div>
-
-    <ul class="badges" aria-label="Project facts">
-      <li>MIT license</li>
-      <li><a href="https://github.com/CircuitPhantom/Daemon/actions/workflows/tests.yml">Tests run on GitHub Actions</a></li>
-      <li>Linux (<a href="https://github.com/CircuitPhantom/Daemon/tree/windows">Windows branch</a>)</li>
-    </ul>
-
-    <div class="say" id="say">
-      <p class="visually-hidden">Examples: say “call me when the build is done” and your phone rings; say “remind me at 18:00 to call mom” and a Signal message arrives at 18:00.</p>
-      <div class="say-bar" aria-hidden="true">
-        <span class="say-label">you:</span>
-        <span class="say-text" id="say-text">call me when the build is done</span><span class="caret"></span>
-      </div>
-      <div class="say-out" id="say-out" aria-hidden="true">
-        <code id="say-tool">call_me</code>
-        <span id="say-does">Your phone rings and Daemon reads you the result.</span>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- Demo -->
-<section class="section" id="demo">
   <div class="wrap">
-    <div class="head reveal">
-      <h2>See it work</h2>
-      <p>One typed sentence: “open x.com and introduce yourself with a tweet.” Daemon opens the browser, looks at the screen, and writes the post with the mouse and keyboard.</p>
+    <div class="hero-top">
+      <canvas class="sphere" id="sphere" aria-hidden="true"></canvas>
+      <h1>A self-hosted assistant that talks, calls, and actually does things on your computers.</h1>
+      <p class="lede">Talk to it in your browser, on your phone, on Signal, or on a normal phone call. It runs on your own server; you choose the language model.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="https://github.com/CircuitPhantom/Daemon">
+          <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 .2a8 8 0 0 0-2.5 15.6c.4.1.5-.2.5-.4v-1.4c-2.2.5-2.7-1-2.7-1-.4-.9-.9-1.2-.9-1.2-.7-.5.1-.5.1-.5.8.1 1.2.8 1.2.8.7 1.2 1.9.9 2.3.7.1-.5.3-.9.5-1.1-1.8-.2-3.6-.9-3.6-4 0-.9.3-1.6.8-2.1-.1-.2-.4-1 .1-2.1 0 0 .7-.2 2.2.8a7.500 7.500 0 0 1 4 0c1.500-1 2.200-.8 2.200-.8.5 1.100.2 1.900.1 2.100.5.5.8 1.200.8 2.100 0 3.100-1.900 3.800-3.600 4 .3.200.5.700.5 1.500v2.200c0 .2.100.5.500.4A8 8 0 0 0 8 .2Z"/></svg>
+          View on GitHub
+        </a>
+        <a class="btn" href="#quickstart">Quick start</a>
+        <p>Free, MIT license. For Linux, with a <a href="https://github.com/CircuitPhantom/Daemon/tree/windows">Windows branch</a>.</p>
+      </div>
     </div>
 
-    <figure class="frame reveal">
-      <div class="frame-bar" aria-hidden="true"><i></i><i></i><i></i><span>demo.mp4</span></div>
-      <div class="video">
-        <video id="demo-video" controls preload="none" playsinline muted poster="assets/media/demo-poster.webp" width="1280" height="720" aria-label="Screen recording: Daemon is asked to open x.com and introduce itself, then controls the desktop to write the post.">
-          <source src="assets/media/demo.mp4" type="video/mp4">
-          <a href="assets/media/demo.mp4">Download the demo video (MP4)</a>
-        </video>
-        <button class="play" id="play" type="button" aria-label="Play the demo video">
-          <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l11-6.500z"/></svg>
-        </button>
-      </div>
-      <figcaption>Computer control is opt-in and asks for your OK before the first action of each turn by default. Recorded on an earlier version; the dashboard looks different today, see below.</figcaption>
-    </figure>
-
-    <figure class="shots reveal">
-      <picture class="shot-wide">
-        <source srcset="assets/media/dashboard.webp" type="image/webp">
-        <img src="assets/media/dashboard.png" width="1440" height="860" loading="lazy" decoding="async" alt="The Daemon start screen on a computer. The headline reads “Coffee with Anna at 16:30”. Below it the day is drawn as one line from 0 to 24 hours, with appointments above the line and Daemon's own tasks under it, then lists of what comes up, what Daemon did, and recent chats.">
-      </picture>
-      <img class="shot-phone" src="assets/media/phone.webp" width="780" height="1688" loading="lazy" decoding="async" alt="The same start screen in the phone app.">
-      <figcaption>The start screen: your day on one line, your plans above it and Daemon's own work below. Example data.</figcaption>
-    </figure>
+    <!-- The start screen's day line: you above, Daemon below. The upright line is the visitor's own time (main.js). -->
+    <div class="day" id="day" role="group" aria-label="A day with Daemon">
+      <ol>
+        <li class="daemon" style="--at:4">
+          <button class="mark" type="button" aria-pressed="false"><time datetime="04:00">04:00</time><span>Tidies memory</span></button>
+          <div class="detail">
+            <p class="what" aria-hidden="true">04:00</p>
+            <p class="said name">Tidies memory</p>
+            <p class="did">Facts it saved twice, or that are out of date, move to “Earlier”. The rest stays as you left it.</p>
+          </div>
+        </li>
+        <li class="daemon" style="--at:7.5">
+          <button class="mark" type="button" aria-pressed="false"><time datetime="07:30">07:30</time><span>Morning plan</span></button>
+          <div class="detail">
+            <p class="what" aria-hidden="true">07:30</p>
+            <p class="said name">Morning plan</p>
+            <p class="did">You get the day on Signal. If you like, your phone rings and it reads the plan to you.</p>
+          </div>
+        </li>
+        <li class="you" style="--at:10">
+          <button class="mark" type="button" aria-pressed="false"><time datetime="10:00">10:00</time><span>You start a build</span></button>
+          <div class="detail">
+            <p class="what" aria-hidden="true">10:00, you start a build</p>
+            <p class="said">“Call me when the build is done.”</p>
+            <p class="did">It waits for the result, then your phone rings and it tells you how it went.</p>
+          </div>
+        </li>
+        <li class="daemon" style="--at:13">
+          <button class="mark" type="button" aria-pressed="false"><time datetime="13:00">13:00</time><span>Sees a price drop</span></button>
+          <div class="detail">
+            <p class="what" aria-hidden="true">13:00, sees a price drop</p>
+            <p class="said">“Tell me when the price on this page goes below 500.”</p>
+            <p class="did">You asked for that last week. It has checked the page ever since and writes to you now.</p>
+          </div>
+        </li>
+        <li class="you on" style="--at:16">
+          <button class="mark" type="button" aria-pressed="true"><time datetime="16:00">16:00</time><span>On your laptop</span></button>
+          <div class="detail">
+            <p class="what" aria-hidden="true">16:00, on your laptop</p>
+            <p class="said">“Open Firefox and search for mechanical keyboards.”</p>
+            <p class="did">Firefox is open before your sentence is over. The search follows when you stop.</p>
+          </div>
+        </li>
+        <li class="you due" style="--at:18.75">
+          <button class="mark" type="button" aria-pressed="false"><time datetime="18:45">18:45</time><span>Water the plants</span></button>
+          <div class="detail">
+            <p class="what" aria-hidden="true">18:45, water the plants</p>
+            <p class="said">“Keep reminding me until I do it.”</p>
+            <p class="did">It asks again every ten minutes. You answer “done”, or “30 min” for later.</p>
+          </div>
+        </li>
+        <li class="daemon" style="--at:21.5">
+          <button class="mark end" type="button" aria-pressed="false"><time datetime="21:30">21:30</time><span>Evening summary</span></button>
+          <div class="detail">
+            <p class="what" aria-hidden="true">21:30</p>
+            <p class="said name">Evening summary</p>
+            <p class="did">What today was, what is still open, and what tomorrow brings.</p>
+          </div>
+        </li>
+      </ol>
+      <div class="past" aria-hidden="true"></div>
+      <div class="hours" aria-hidden="true"><span style="left:0">00</span><span style="left:25%">06</span><span style="left:50%">12</span><span style="left:75%">18</span><span style="left:100%">24</span></div>
+      <div class="now" aria-hidden="true"><span id="now">12:00</span></div>
+    </div>
   </div>
 </section>
 
 <!-- Live -->
-<section class="section" id="live">
+<section id="live">
   <div class="wrap">
-    <div class="head reveal">
+    <div class="head">
       <h2>It starts before you finish</h2>
       <p>In control mode Daemon works on your laptop while you are still talking. One sentence, as it happens:</p>
     </div>
 
-    <figure class="lanes reveal">
+    <figure class="lanes">
       <div class="lane-names" aria-hidden="true"><span>You</span><span>Daemon</span></div>
       <ol>
         <li style="--i:0"><q>Open Firefox</q><span class="act idle">listens</span></li>
@@ -138,95 +151,91 @@
       <figcaption>Until your sentence is over it only does what can be undone. It asks before buttons that send, buy or delete, and it stops when you say “stop” or move the mouse. <a href="https://github.com/CircuitPhantom/Daemon/blob/main/docs/control-mode.md">How control mode works</a></figcaption>
     </figure>
 
-    <dl class="rules">
-      <div class="reveal">
+    <dl class="facts">
+      <div>
         <dt>It knows when you are done</dt>
         <dd>Your words arrive while you speak. A finished question gets a quick answer, a pause for thought gets more time.</dd>
       </div>
-      <div class="reveal">
+      <div>
         <dt>You can talk over it</dt>
         <dd>An “mm-hmm” or a cough lets it go on. Real words stop it, and what you said becomes your turn.</dd>
       </div>
-      <div class="reveal">
+      <div>
         <dt>Only your voice, if you like</dt>
         <dd>Teach it your voice and the TV or other people in the room no longer set it off. The check runs on your server.</dd>
       </div>
-      <div class="reveal">
+      <div>
         <dt>It can see and show</dt>
         <dd>Hold something up to the camera and ask about it. Timers, lists, tables and charts appear on the screen next to what it says.</dd>
       </div>
     </dl>
-    <p class="note reveal">Live listening needs a cloud speech-to-text service. <a href="https://github.com/CircuitPhantom/Daemon/blob/main/docs/live-voice.md">Set up live calls</a></p>
+    <p class="note">Live listening needs a cloud speech-to-text service. <a href="https://github.com/CircuitPhantom/Daemon/blob/main/docs/live-voice.md">Set up live calls</a></p>
+  </div>
+</section>
+
+<!-- Dashboard and video -->
+<section id="demo">
+  <div class="wrap">
+    <div class="head">
+      <h2>Your day, on one line</h2>
+      <p>The start screen shows what is ahead, what Daemon did in the meantime, and whether anything needs you.</p>
+    </div>
+    <figure class="shots">
+      <picture class="shot-wide">
+        <source srcset="assets/media/dashboard.webp" type="image/webp">
+        <img src="assets/media/dashboard.png" width="1440" height="860" loading="lazy" decoding="async" alt="The Daemon start screen on a computer. The headline reads “Coffee with Anna at 16:30”. Below it the day is drawn as one line from 0 to 24 hours, with appointments above the line and Daemon's own tasks under it, then lists of what comes up, what Daemon did, and recent chats.">
+      </picture>
+      <img class="shot-phone" src="assets/media/phone.webp" width="780" height="1688" loading="lazy" decoding="async" alt="The same start screen in the phone app.">
+      <figcaption>The dashboard in the browser and as an app on the phone. Example data.</figcaption>
+    </figure>
+
+    <div class="film">
+      <div>
+        <h3>See it work</h3>
+        <p>One typed sentence: “open x.com and introduce yourself with a tweet.” Daemon opens the browser, looks at the screen, and writes the post with the mouse and keyboard.</p>
+        <p class="fine">Recorded on an earlier version, so the dashboard looks different. Computer control is opt-in and asks for your OK before the first action of each turn by default.</p>
+      </div>
+      <div class="video">
+        <video id="demo-video" controls preload="none" playsinline muted poster="assets/media/demo-poster.webp" width="1280" height="720" aria-label="Screen recording: Daemon is asked to open x.com and introduce itself, then controls the desktop to write the post.">
+          <source src="assets/media/demo.mp4" type="video/mp4">
+          <a href="assets/media/demo.mp4">Download the demo video (MP4)</a>
+        </video>
+        <button class="play" id="play" type="button"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l11-6.500z"/></svg>Play</button>
+      </div>
+    </div>
   </div>
 </section>
 
 <!-- Features -->
-<section class="section" id="features">
+<section id="features">
   <div class="wrap">
-    <div class="head reveal">
+    <div class="head">
       <h2>What it can do</h2>
       <p>Everything here is in the repository today. Nothing is a roadmap item.</p>
     </div>
 
-    <div class="grid">
-      <article class="tile t-tools reveal">
-        <h3>It does things</h3>
-        <p>The model calls tools on your behalf: shell, files, web search, calendar, reminders, notes, Spotify. Background jobs let you keep talking while it researches, and “undo that” takes back what it changed.</p>
-        <div class="marquee" aria-hidden="true">
-          <div class="marquee-row"><div class="marquee-track">
-            <code>execute_command</code><code>read_file</code><code>web_search</code><code>fetch_url</code><code>calendar_add</code><code>remind_me</code><code>inbox_add</code><code>spotify_play</code><code>start_job</code><code>search_text</code><code>add_trigger</code><code>undo</code>
-          </div></div>
-          <div class="marquee-row rev"><div class="marquee-track">
-            <code>call_me</code><code>send_message</code><code>media_control</code><code>clipboard_read</code><code>open_app</code><code>write_file</code><code>list_directory</code><code>volume</code><code>calendar_list</code><code>open_url</code><code>browser</code><code>show_card</code>
-          </div></div>
-        </div>
-      </article>
+    <div class="lead">
+      <div>
+        <h3>A memory you can read and correct</h3>
+        <p>What it learns about you goes on pages: you, your projects, people and topics. When a chat is over it looks for what it missed, and keeps a fact only with your own words as proof.</p>
+        <p>The pages are Markdown files on your server. You see what was saved and from which chat, and you can change or delete all of it. Passwords and card numbers are refused.</p>
+        <p><a href="https://github.com/CircuitPhantom/Daemon/blob/main/docs/memory.md">More about the memory</a></p>
+      </div>
+      <img class="pic" src="assets/media/memory.webp" width="1500" height="1140" loading="lazy" decoding="async" alt="The memory screen, open on a project page called Balcony garden with its state, decisions, facts and to-do list. Example data.">
+    </div>
 
-      <article class="tile t-phone reveal">
-        <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <h3>You can phone it, and it phones you</h3>
-        <p>Phone calls through Twilio. Talk hands-free with tools working mid-call, and talk over it to interrupt. It can also ring you when the build is done, or read you the morning plan.</p>
-        <p class="fine">Needs a paid Twilio number and one public HTTPS port for the webhook.</p>
-      </article>
-
-      <article class="tile t-desktop reveal">
-        <div class="screen" aria-hidden="true">
-          <span class="win win-a"></span><span class="win win-b"></span>
-          <span class="ptr"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M2 1l11 6.200-4.800 1.300L6.500 14z" fill="#fff" stroke="#000" stroke-width=".8"/></svg></span>
-        </div>
-        <h3>It can use your desktop, if you let it</h3>
-        <p>The model looks at a screenshot with a coordinate grid and uses the mouse and keyboard. Two switches, both off by default, plus an emergency stop file. For a faster way, see <a href="#live">control mode</a>.</p>
-      </article>
-
-      <article class="tile t-private reveal">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500 12 4l8 5.500V20H4z"/><path d="M9.500 20v-5.500h5V20"/></svg>
-        <h3>Self-hosted and private by default</h3>
-        <p>It runs on your server and you reach it over Tailscale. Nothing is exposed to the internet except the optional port for phone calls and webhooks. Whisper speech-to-text and the Kokoro voice run locally on CPU by default.</p>
-        <code class="listen"><span class="dot"></span>listening on 127.0.0.1:8000</code>
-      </article>
-
-      <article class="tile t-memory reveal">
-        <div class="t-memory-text">
-          <h3>A memory you can read and correct</h3>
-          <p>What it learns about you goes on pages: you, your projects, people and topics. When a chat is over it looks for what it missed, and keeps a fact only with your own words as proof.</p>
-          <p>The pages are Markdown files on your server. You see what was saved and from which chat, and you can change or delete all of it. Passwords and card numbers are refused.</p>
-          <p><a href="https://github.com/CircuitPhantom/Daemon/blob/main/docs/memory.md">More about the memory</a></p>
-        </div>
-        <img src="assets/media/memory.webp" width="1500" height="1140" loading="lazy" decoding="async" alt="The memory screen, open on a project page called Balcony garden with its state, decisions, facts and to-do list. Example data.">
-      </article>
-
-      <article class="tile t-events reveal">
+    <div class="abilities">
+      <div>
         <h3>It keeps an eye on things</h3>
         <p>Triggers act when something changes, scheduled tasks go by the clock.</p>
         <ul class="asks">
-          <li>“Tell me when the price on this page goes below 500.”</li>
-          <li>“Keep reminding me to water the plants until I do it.”</li>
+          <li class="quote">“Tell me when the price on this page goes below 500.”</li>
+          <li class="quote">“Keep reminding me to water the plants until I do it.”</li>
           <li>A morning plan and an evening summary, on Signal or as a call.</li>
           <li>Your own tasks on a schedule, set up in the dashboard.</li>
         </ul>
-      </article>
-
-      <article class="tile t-grow reveal">
+      </div>
+      <div>
         <h3>It can get new tools</h3>
         <p>Three ways to give it more to work with.</p>
         <ul class="asks">
@@ -234,51 +243,44 @@
           <li><a href="https://github.com/CircuitPhantom/Daemon/blob/main/docs/own-tools.md">Its own tools</a>: it writes a small one, tries it, and shows you the code. It is kept only if you say yes.</li>
           <li><a href="https://github.com/CircuitPhantom/Daemon/blob/main/docs/workspace.md">A workspace</a>: its own container on your server, with a browser, for work while your laptop is off.</li>
         </ul>
-      </article>
-
-      <article class="tile t-surfaces reveal">
-        <h3>Every chat surface</h3>
-        <p>Four ways in to the same assistant.</p>
-        <ul class="surfaces">
-          <li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.500" width="18" height="15" rx="2"/><path d="M3 9h18"/></svg>Web dashboard</li>
-          <li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.500" width="10" height="19" rx="2.200"/><path d="M10.500 18.500h3"/></svg>Installable phone app with Share menu</li>
-          <li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-4.500 3.500V16H4z"/></svg>Signal bot</li>
-          <li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg>Wake word, “hey daemon”</li>
-        </ul>
-      </article>
-
-      <article class="tile t-agent reveal">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.500" width="16" height="6" rx="1.500"/><path d="M7 6.500h.01M12 9.500v4"/><rect x="5.500" y="13.500" width="13" height="6" rx="1"/><path d="M3 21h18"/></svg>
-        <h3>Server and laptop agent</h3>
-        <p>Daemon lives on an always-on machine. When your laptop is on, it lends Daemon a microphone, speakers and hands. When it is off, everything else keeps working. One computer is enough to start.</p>
-      </article>
-
-      <article class="tile t-safe reveal">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.500 3v5.500c0 4.500-3.200 7.800-7.500 9.500-4.300-1.700-7.500-5-7.500-9.500V6z"/><path d="M8.800 12l2.300 2.300 4.200-4.600"/></svg>
-        <h3>Safe by design</h3>
-        <p>Tool profiles decide what the model may touch. Risky tools ask first. Scheduled tasks never get them at all. <a href="#safety">See the profiles</a></p>
-      </article>
-
-      <article class="tile t-model reveal">
+      </div>
+      <div>
+        <h3>You can phone it, and it phones you</h3>
+        <p>Talk hands-free with tools working mid-call, and talk over it to interrupt. It can also ring you when the build is done, or read you the morning plan. Calls go through Twilio: you need a paid number and one public HTTPS port.</p>
+      </div>
+      <div>
+        <h3>It does things, and undoes them</h3>
+        <p>Shell, files, web search, calendar, reminders, notes, Spotify. Background jobs let you keep talking while it researches, and “undo that” takes back what it changed.</p>
+      </div>
+      <div>
+        <h3>It can use your desktop, if you let it</h3>
+        <p>The model looks at a screenshot with a coordinate grid and uses the mouse and keyboard. Two switches, both off by default, plus an emergency stop file. For a faster way, see <a href="#live">control mode</a>.</p>
+      </div>
+      <div>
+        <h3>Private by default</h3>
+        <p>It listens on <code>127.0.0.1:8000</code> and you reach it over Tailscale. Nothing is open to the internet except the optional port for phone calls and webhooks. Whisper and the Kokoro voice run on your own CPU by default.</p>
+      </div>
+      <div>
+        <h3>Reach it where you are</h3>
+        <p>The web dashboard, an installable phone app with Share menu, a Signal bot, a phone call, or the wake word “hey daemon”. It is the same assistant everywhere.</p>
+      </div>
+      <div>
         <h3>Bring your own model</h3>
-        <p>Any OpenAI-compatible provider with tool calling works. Set a base URL, a model name and a key.</p>
-        <ul class="providers">
-          <li>Anthropic</li><li>OpenAI</li><li>Groq</li><li>NVIDIA</li><li>OpenRouter</li><li>Fireworks</li><li>Together</li><li>Google Gemini</li>
-        </ul>
-      </article>
+        <p>Any OpenAI-compatible provider with tool calling works: Anthropic, OpenAI, OpenRouter, Groq, NVIDIA, Fireworks, Together, Google Gemini. Set a base URL, a model name and a key.</p>
+      </div>
     </div>
   </div>
 </section>
 
 <!-- How it fits together -->
-<section class="section" id="how">
+<section id="how">
   <div class="wrap">
-    <div class="head reveal">
+    <div class="head">
       <h2>How it fits together</h2>
       <p>One server process. Your devices talk to it; it talks to the model you picked and, when the laptop is on, to the agent running there.</p>
     </div>
 
-    <div class="map reveal" role="img" aria-label="Diagram: browser, phone app, Signal and phone calls connect to the Daemon server (FastAPI). The server sends requests to a cloud language model, and is linked in both directions with a laptop agent that provides microphone, speakers and desktop tools.">
+    <div class="map" role="img" aria-label="Diagram: browser, phone app, Signal and phone calls connect to the Daemon server (FastAPI). The server sends requests to a cloud language model, and is linked in both directions with a laptop agent that provides microphone, speakers and desktop tools.">
       <ul class="map-clients">
         <li>Browser</li>
         <li>Phone app</li>
@@ -289,32 +291,32 @@
       <div class="node map-server">
         <strong>Daemon server</strong>
         <span>FastAPI, port 8000</span>
-        <span class="node-sub">tools, memory, tasks, triggers, speech-to-text, voice</span>
+        <span>tools, memory, tasks, triggers, speech-to-text, voice</span>
       </div>
       <div class="wire w2"></div>
       <div class="node map-llm">
         <strong>Cloud LLM</strong>
         <span>OpenAI-compatible, your choice</span>
       </div>
-      <div class="wire w3 both"><span>WebSocket + token</span></div>
+      <div class="wire w3"><span>WebSocket + token</span></div>
       <div class="node map-agent">
         <strong>Laptop agent</strong>
         <span>microphone, speakers, desktop tools</span>
       </div>
     </div>
-    <p class="note reveal">The laptop agent is only needed when the server runs somewhere else.</p>
+    <p class="note">The laptop agent is only needed when the server runs somewhere else.</p>
   </div>
 </section>
 
 <!-- Safety -->
-<section class="section" id="safety">
+<section id="safety">
   <div class="wrap">
-    <div class="head reveal">
+    <div class="head">
       <h2>Safety</h2>
       <p>Daemon can run commands and control a desktop on behalf of a language model. Treat it accordingly. These are the controls it gives you.</p>
     </div>
 
-    <div class="profiles reveal">
+    <div class="profiles">
       <fieldset class="seg">
         <legend>Pick a tool profile to see what the model gets</legend>
         <label><input type="radio" name="profile" value="Off"><span>Off</span></label>
@@ -342,64 +344,64 @@
       <p class="legend"><code class="ask on">tool</code> asks for your approval first, and is never given to scheduled tasks or background jobs.</p>
     </div>
 
-    <dl class="rules">
-      <div class="reveal">
+    <dl class="facts">
+      <div>
         <dt>Approval prompts</dt>
         <dd>Risky tools such as <code>execute_command</code> and <code>write_file</code> wait for a yes, from the dashboard buttons or a reply on Signal.</dd>
       </div>
-      <div class="reveal">
+      <div>
         <dt>Two switches for computer control</dt>
         <dd>The server must enable the <code>computer</code> tool and the laptop agent must be started with <code>--allow screen_input</code>. Both are off by default. <code>touch ~/.daemon-stop</code> refuses all mouse and keyboard input until you delete the file.</dd>
       </div>
-      <div class="reveal">
+      <div>
         <dt>New tools need your yes</dt>
         <dd>A tool Daemon writes with <code>make_tool</code> is shown to you with its code and a test run. It runs only in the workspace container, which gets no keys and cannot reach your home network.</dd>
       </div>
-      <div class="reveal">
+      <div>
         <dt>Undo</dt>
         <dd>Changes to the calendar, reminders, notes, memory and files it wrote can be taken back for three days. A sent message, a call or a command cannot.</dd>
       </div>
-      <div class="reveal">
+      <div>
         <dt>Private network</dt>
         <dd>The server listens on <code>127.0.0.1</code>. Reach it from your phone over Tailscale; never open port 8000 to the internet. Set a PIN for the dashboard.</dd>
       </div>
-      <div class="reveal">
+      <div>
         <dt>Secrets stay out of config</dt>
         <dd>Keys and tokens live in <code>.env</code> with mode 600. Neither <code>.env</code> nor <code>config.yaml</code> is ever committed.</dd>
       </div>
     </dl>
-    <p class="note reveal">None of this makes a language model trustworthy. It limits what a mistake can reach.</p>
+    <p class="note">None of this makes a language model trustworthy. It limits what a mistake can reach.</p>
   </div>
 </section>
 
 <!-- Quick start -->
-<section class="section" id="quickstart">
+<section id="quickstart">
   <div class="wrap qs">
-    <div class="head reveal">
+    <div class="head">
       <h2>Quick start</h2>
       <p>You need Linux (or Windows 10/11 via the <a href="https://github.com/CircuitPhantom/Daemon/tree/windows">windows branch</a>), Python 3.10 or newer, and an API key from an LLM provider that supports tool calling. The speech models take about 2 GB of disk and 2 to 4 GB of RAM. No GPU needed.</p>
     </div>
 
-    <div class="term reveal">
+    <div class="term">
       <div class="term-bar">
         <span aria-hidden="true">bash</span>
         <button class="copy" id="copy" type="button">Copy commands</button>
       </div>
-<pre id="cmds"><code><span class="ln" style="--i:0">git clone https://github.com/CircuitPhantom/Daemon.git</span>
-<span class="ln" style="--i:1">cd Daemon</span>
-<span class="ln" style="--i:2">./setup.sh</span>
-<span class="ln" style="--i:3">cp config.example.yaml config.yaml</span>
-<span class="ln" style="--i:4">cp .env.example .env &amp;&amp; chmod 600 .env</span>
-<span class="ln" style="--i:5">venv/bin/python doctor.py</span>
-<span class="ln" style="--i:6">./install-service.sh</span></code></pre>
+<pre id="cmds"><code><span class="ln">git clone https://github.com/CircuitPhantom/Daemon.git</span>
+<span class="ln">cd Daemon</span>
+<span class="ln">./setup.sh</span>
+<span class="ln">cp config.example.yaml config.yaml</span>
+<span class="ln">cp .env.example .env &amp;&amp; chmod 600 .env</span>
+<span class="ln">venv/bin/python doctor.py</span>
+<span class="ln">./install-service.sh</span></code></pre>
     </div>
 
-    <ol class="after reveal">
+    <ol class="after">
       <li>Before the <code>doctor.py</code> step, put <code>DAEMON_LLM_API_KEY</code> in <code>.env</code> and set <code>llm.base_url</code> and <code>llm.model</code> in <code>config.yaml</code>.</li>
       <li>Open <code>http://127.0.0.1:8000</code>. The first start downloads the speech models, which can take a few minutes.</li>
     </ol>
 
-    <nav class="docs reveal" aria-label="Documentation on GitHub">
+    <nav class="docs" aria-label="Documentation on GitHub">
       <h3>Guides on GitHub</h3>
       <ul>
         <li><a href="https://github.com/CircuitPhantom/Daemon/blob/main/docs/getting-started.md">Getting started</a></li>
@@ -425,20 +427,20 @@
 </section>
 
 <!-- Good to know -->
-<section class="section" id="limits">
+<section id="limits">
   <div class="wrap">
-    <div class="head reveal">
+    <div class="head">
       <h2>Good to know</h2>
       <p>Read this before you spend an evening on it.</p>
     </div>
     <ul class="limits">
-      <li class="reveal"><strong>The language model is a cloud API.</strong> <span>Your prompts and tool results go to the provider you choose. Local LLMs are untested.</span></li>
-      <li class="reveal"><strong>Linux first, Windows in a separate branch.</strong> <span>This page and the <code>main</code> branch describe the Linux version (developed on Arch with Hyprland, server on Debian). A Windows 10/11 port is in the <a href="https://github.com/CircuitPhantom/Daemon/tree/windows">windows branch</a>, but it does not have the newest features yet: live calls, control mode, memory pages, MCP, triggers and the new dashboard are on <code>main</code>. macOS is untested.</span></li>
-      <li class="reveal"><strong>No Docker image yet.</strong> <span>It is a native install with <code>./setup.sh</code>.</span></li>
-      <li class="reveal"><strong>Early release.</strong> <span>The author uses it every day. Expect rough edges.</span></li>
-      <li class="reveal"><strong>Phone calls cost money.</strong> <span>They need a paid Twilio number.</span></li>
-      <li class="reveal"><strong>Computer control depends on the model.</strong> <span>It needs a vision-capable one, and it is only as good as that model. Control mode also needs a fast one and is made for Hyprland.</span></li>
-      <li class="reveal"><strong>Written with a lot of AI help.</strong> <span>Daemon was built with an AI coding assistant (Claude), then tested and reviewed by the author. There is a test suite and CI.</span></li>
+      <li><strong>The language model is a cloud API.</strong> <span>Your prompts and tool results go to the provider you choose. Local LLMs are untested.</span></li>
+      <li><strong>Linux first, Windows in a separate branch.</strong> <span>This page and the <code>main</code> branch describe the Linux version (developed on Arch with Hyprland, server on Debian). A Windows 10/11 port is in the <a href="https://github.com/CircuitPhantom/Daemon/tree/windows">windows branch</a>, but it does not have the newest features yet: live calls, control mode, memory pages, MCP, triggers and the new dashboard are on <code>main</code>. macOS is untested.</span></li>
+      <li><strong>No Docker image yet.</strong> <span>It is a native install with <code>./setup.sh</code>.</span></li>
+      <li><strong>Early release.</strong> <span>The author uses it every day. Expect rough edges.</span></li>
+      <li><strong>Phone calls cost money.</strong> <span>They need a paid Twilio number.</span></li>
+      <li><strong>Computer control depends on the model.</strong> <span>It needs a vision-capable one, and it is only as good as that model. Control mode also needs a fast one and is made for Hyprland.</span></li>
+      <li><strong>Written with a lot of AI help.</strong> <span>Daemon was built with an AI coding assistant (Claude), then tested and reviewed by the author. There is a test suite and CI.</span></li>
     </ul>
   </div>
 </section>
@@ -448,7 +450,7 @@
 <footer class="footer">
   <div class="wrap footer-inner">
     <div>
-      <p class="footer-brand"><img src="assets/media/logo.png" width="30" height="30" alt="">Daemon</p>
+      <p class="footer-brand">Daemon</p>
       <p>Open source under the MIT license. Built with a lot of help from an AI coding assistant, then tested and reviewed by the author.</p>
     </div>
     <ul>
@@ -458,7 +460,7 @@
       <li><a href="https://github.com/CircuitPhantom">CircuitPhantom on GitHub</a></li>
       <li><a href="https://x.com/circuitphantom0">@circuitphantom0 on X</a></li>
     </ul>
-    <p class="tm">Names are trademarks of their owners; Daemon is not affiliated with them. This site makes no third-party requests and sets no cookies. Fonts: Bricolage Grotesque, Geist and Geist Mono, under the SIL Open Font License.</p>
+    <p class="tm">Names are trademarks of their owners; Daemon is not affiliated with them. This site makes no third-party requests and sets no cookies. Fonts: Familjen Grotesk and Atkinson Hyperlegible Next, under the SIL Open Font License.</p>
   </div>
 </footer>
 

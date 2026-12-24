@@ -104,7 +104,7 @@ tests/run.sh tjobs tllm   # some of them
 The tests use stubs for the speech and LLM libraries, so no models, network or API keys are needed. They do need `node` and `ffmpeg` on the PATH.
 
 ## Third-party software and services
-The only third-party files in this repository are the dashboard's fonts, Familjen Grotesk and Atkinson Hyperlegible Next (`static/fonts/`, SIL OFL 1.1). Dependencies are installed by `pip` / `setup.sh` under their own licenses:
+The only third-party files in this repository are the dashboard's fonts, Familjen Grotesk and Atkinson Hyperlegible Next (`static/fonts/`, also on the website; SIL OFL 1.1). Dependencies are installed by `pip` / `setup.sh` under their own licenses:
 FastAPI, Uvicorn, Pydantic, PyYAML, Requests, NumPy, Pillow, pypdf (permissive licenses), faster-whisper and the Whisper models (MIT),
 pykokoro and the Kokoro voice model (Apache 2.0). The dashboard libraries three.js (MIT), marked (MIT) and highlight.js (BSD-3-Clause)
 are downloaded from jsDelivr by `setup.sh`. The dashboard loads nothing from third-party servers at runtime.
